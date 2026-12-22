@@ -178,7 +178,7 @@ class ReparcTools {
         'source': health.platformName,
         'allowed_types': [
           for (final f in HealthFeature.values)
-            if (!f.writes && s.health.contains(f.name)) f.label,
+            if (f.aiReadable && s.health.contains(f.name)) f.label,
         ],
       };
     }
@@ -462,7 +462,7 @@ class ReparcTools {
     final (from, to) = _range(a, defaultDays: 7, maxDays: 31);
     final on = {
       for (final f in HealthFeature.values)
-        if (!f.writes && s.health.contains(f.name)) f,
+        if (f.aiReadable && s.health.contains(f.name)) f,
     };
     if (on.isEmpty) {
       return ToolResult({

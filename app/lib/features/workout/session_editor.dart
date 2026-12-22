@@ -212,11 +212,11 @@ class DoneMark extends StatelessWidget {
       width: 28,
       height: 28,
       decoration: BoxDecoration(
-        color: done ? p.energyStrong : null,
+        color: done ? p.ink : null,
         shape: BoxShape.circle,
         border: done ? null : Border.all(color: p.inkSoft, width: 1.5),
       ),
-      child: done ? Icon(LucideIcons.check, size: 16, color: p.on(p.energyStrong)) : null,
+      child: done ? Icon(LucideIcons.check, size: 16, color: p.on(p.ink)) : null,
     );
   }
 }

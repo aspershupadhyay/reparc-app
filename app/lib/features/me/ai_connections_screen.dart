@@ -248,8 +248,8 @@ class _WifiCard extends ConsumerWidget {
             children: [
               IconBadge(
                 LucideIcons.wifi,
-                color: ai.wifiOn ? p.greenSoft : p.surfaceAlt,
-                glyph: ai.wifiOn ? p.green : p.inkSoft,
+                color: ai.wifiOn ? p.toneSoft : p.surfaceAlt,
+                glyph: ai.wifiOn ? p.tone4 : p.inkSoft,
                 size: 44,
               ),
               const SizedBox(width: Space.m),
@@ -444,8 +444,8 @@ class _OnlineCard extends ConsumerWidget {
                 children: [
                   IconBadge(
                     LucideIcons.cloud,
-                    color: ai.onlineOn ? p.greenSoft : p.surfaceAlt,
-                    glyph: ai.onlineOn ? p.green : p.inkSoft,
+                    color: ai.onlineOn ? p.toneSoft : p.surfaceAlt,
+                    glyph: ai.onlineOn ? p.tone4 : p.inkSoft,
                     size: 44,
                   ),
                   const SizedBox(width: Space.m),
@@ -503,7 +503,7 @@ class _OnlineCard extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: Space.s),
               child: AppCard(
-                color: p.orangeSoft,
+                color: p.toneSoft,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

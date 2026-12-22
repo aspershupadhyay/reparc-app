@@ -627,6 +627,10 @@ class WorkoutRepository {
   Future<void> setSessionNote(String id, String? note) =>
       _writeSession(id, WorkoutSessionsCompanion(note: Value(_clean(note))));
 
+  /// How hard the whole workout felt, 0 to 10, or null to clear it.
+  Future<void> setSessionEffort(String id, int? effort) =>
+      _writeSession(id, WorkoutSessionsCompanion(effort: Value(effort?.clamp(0, 10))));
+
   /// Deletes a session with its exercises and sets.
   Future<void> deleteSession(String id) => (db.delete(db.workoutSessions)..where((s) => s.id.equals(id))).go();
 

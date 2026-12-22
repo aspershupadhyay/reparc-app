@@ -84,7 +84,7 @@ void main() {
     await tester.tap(find.text('Triceps'));
     await tester.pumpAndSettle();
     expect(find.byType(MuscleScreen), findsOneWidget);
-    expect(find.text('START HERE'), findsOneWidget);
+    expect(find.text('Start here'), findsOneWidget);
     final tiles = tester.widgetList<MoveTile>(find.byType(MoveTile)).toList();
     expect(tiles.first.m.name, library.essentialsFor(Muscle.triceps).first.name);
     expect(tiles.every((t) => t.m.target == Muscle.triceps), isTrue);

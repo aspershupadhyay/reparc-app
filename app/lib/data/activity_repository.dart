@@ -200,6 +200,10 @@ class ActivityRepository {
   Future<void> setNote(String id, String? note) =>
       _write(id, ActivitiesCompanion(note: Value(note == null || note.trim().isEmpty ? null : note.trim())));
 
+  /// How hard it felt, 0 to 10, or null to clear it.
+  Future<void> setEffort(String id, int? effort) =>
+      _write(id, ActivitiesCompanion(effort: Value(effort?.clamp(0, 10))));
+
   Future<List<TrackPoint>> points(String id) async => [
     for (final p
         in await (db.select(db.activityPoints)

@@ -73,6 +73,10 @@ class WorkoutSessions extends Table with RecordColumns {
   /// Roadmap day this session came from, if any. Added in v4.
   TextColumn get programId => text().nullable()();
   IntColumn get programDay => integer().nullable()();
+
+  /// How hard the whole workout felt, 0 to 10 (session-RPE, Foster 2001).
+  /// Null when the user did not answer: that is not an easy workout.
+  IntColumn get effort => integer().nullable()();
 }
 
 class SessionExercises extends Table with RecordColumns {
@@ -271,6 +275,25 @@ class Activities extends Table with RecordColumns {
   /// Where the saved distance came from: 'gps' or 'steps' (an estimate).
   /// Null for activities saved before v8, which are all GPS. Added in v8.
   TextColumn get distanceSource => text().nullable()();
+
+  /// How hard it felt, 0 to 10. Null when the user did not answer.
+  IntColumn get effort => integer().nullable()();
+}
+
+/// One morning check-in a day: how the user feels, 1 (worst) to 5 (best).
+@DataClassName('CheckInRow')
+class CheckIns extends Table with RecordColumns {
+  /// Local day, yyyy-MM-dd. One answer a day; a new one replaces it.
+  TextColumn get day => text().unique()();
+  IntColumn get energy => integer()();
+  IntColumn get sleep => integer()();
+
+  /// 5 is no soreness.
+  IntColumn get soreness => integer()();
+
+  /// 5 is relaxed, 1 is very stressed.
+  IntColumn get mood => integer()();
+  BoolColumn get unwell => boolean().withDefault(const Constant(false))();
 }
 
 /// The GPS fixes of an activity, as the phone gave them. Filtering and
@@ -323,6 +346,7 @@ const _defaultKinds = [
     HealthWrites,
     Activities,
     ActivityPoints,
+    CheckIns,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -346,7 +370,7 @@ class AppDatabase extends _$AppDatabase {
   ''');
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -399,6 +423,13 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(activities, activities.usesGps);
         await m.addColumn(activities, activities.steps);
         await m.addColumn(activities, activities.distanceSource);
+      }
+      // v8 -> v9: how hard a workout felt, and the morning check-in. A v6
+      // database got the whole activities table above, columns included.
+      if (from < 9) {
+        await m.addColumn(workoutSessions, workoutSessions.effort);
+        if (from >= 7) await m.addColumn(activities, activities.effort);
+        await m.createTable(checkIns);
       }
     },
     beforeOpen: (details) async {

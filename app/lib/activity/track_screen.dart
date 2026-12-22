@@ -222,7 +222,7 @@ class TrackScreen extends ConsumerWidget {
                               GpsSignal.none => LucideIcons.signalZero,
                             },
                       size: IconSizes.s,
-                      color: signal == GpsSignal.good || !a.usesGps ? p.energy : p.orange,
+                      color: signal == GpsSignal.good || !a.usesGps ? p.energy : p.tone3,
                     ),
                     const SizedBox(width: Space.xs),
                     Expanded(

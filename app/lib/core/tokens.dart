@@ -10,6 +10,12 @@ abstract final class Space {
   static const l = 16.0;
   static const xl = 24.0;
   static const xxl = 32.0;
+
+  /// Side margin of every page.
+  static const gutter = 20.0;
+
+  /// Space above a new section.
+  static const section = 40.0;
 }
 
 abstract final class Radii {
@@ -38,7 +44,20 @@ abstract final class Motion {
   static const expanded = Duration(milliseconds: 280);
   static const chart = Duration(milliseconds: 220);
 
+  /// A new page, a tab change, a sheet.
+  static const page = Duration(milliseconds: 340);
+
+  /// Rolling digits, bars and rings that fill, a line that draws itself.
+  static const settle = Duration(milliseconds: 620);
+  static const draw = Duration(milliseconds: 900);
+
   static const enter = Curves.easeOut;
   static const exit = Curves.easeIn;
   static const change = Curves.easeInOut;
+
+  /// Starts fast and lands softly. The app's own curve for movement.
+  static const glide = Cubic(0.2, 0.8, 0.2, 1);
+
+  /// Goes a little too far, then comes back: a plate meeting its collar.
+  static const seat = Cubic(0.22, 1.25, 0.36, 1);
 }

@@ -62,7 +62,7 @@ void main() {
     await unmount(tester);
     await pumpApp(tester, at: '/workout/plan/new?goal=calisthenics');
     final builder = find.descendant(of: find.byType(RoadmapBuilderScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text('YOUR WEEK'), 100, scrollable: builder);
+    await tester.scrollUntilVisible(find.text('Your week'), 100, scrollable: builder);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Home, no weights', skipOffstage: false));
     await tester.pumpAndSettle();
@@ -167,7 +167,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Plan JSON'), '```json\n$example\n```');
     await tester.tap(find.widgetWithText(OutlinedButton, 'Check'));
     await tester.pumpAndSettle();
-    expect(find.text('PREVIEW'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
     expect(await db.select(db.programs).get(), isEmpty, reason: 'Nothing is saved before approval');
     await tester.ensureVisible(find.text('Approve and save this plan'));
     await tester.tap(find.text('Approve and save this plan'));

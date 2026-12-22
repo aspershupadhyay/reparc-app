@@ -172,7 +172,7 @@ class _DayStrip extends ConsumerWidget {
                               ),
                               child: Ring(
                                 value: frac,
-                                color: isSel ? p.brand : p.green,
+                                color: isSel ? p.brand : p.tone4,
                                 track: Colors.transparent,
                                 size: 40,
                                 stroke: 3,
@@ -356,10 +356,10 @@ class _Summary extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.l),
-          bar(Nutrient.protein, p.coral),
-          bar(Nutrient.carbs, p.orange),
-          bar(Nutrient.fiber, p.green),
-          bar(Nutrient.fat, p.blue),
+          bar(Nutrient.protein, p.tone1),
+          bar(Nutrient.carbs, p.tone3),
+          bar(Nutrient.fiber, p.tone4),
+          bar(Nutrient.fat, p.tone2),
           // Label left, value right, like the bars above, so the two
           // limits line up instead of wrapping into each other.
           for (final n in [Nutrient.sugar, Nutrient.sodium])

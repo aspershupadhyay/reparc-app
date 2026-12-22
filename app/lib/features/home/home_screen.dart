@@ -519,10 +519,10 @@ class _TodayFood extends ConsumerWidget {
     final totals = totalsOf(meals.map((e) => e.input));
     final byN = {for (final x in settings.targets) x.nutrient: x};
     final shown = [
-      (Nutrient.protein, p.coral),
-      (Nutrient.fiber, p.green),
-      (Nutrient.carbs, p.orange),
-      if (settings.showEnergy) (Nutrient.energy, p.brand) else (Nutrient.fat, p.blue),
+      (Nutrient.protein, p.tone1),
+      (Nutrient.fiber, p.tone4),
+      (Nutrient.carbs, p.tone3),
+      if (settings.showEnergy) (Nutrient.energy, p.brand) else (Nutrient.fat, p.tone2),
     ];
     return AppCard(
       onTap: () => context.go('/meal'),
@@ -674,11 +674,11 @@ class _WeekCard extends StatelessWidget {
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
-                            color: p.energyStrong,
+                            color: p.ink,
                             shape: BoxShape.circle,
                             border: isToday ? Border.all(color: p.ink, width: 2) : null,
                           ),
-                          child: Icon(LucideIcons.check, size: 18, color: p.on(p.energyStrong)),
+                          child: Icon(LucideIcons.check, size: 18, color: p.on(p.ink)),
                         );
                       } else if (planned || isToday) {
                         mark = Container(
@@ -723,7 +723,7 @@ class _WeekCard extends StatelessWidget {
               const SizedBox(height: Space.m),
               Row(
                 children: [
-                  Icon(LucideIcons.flame, size: 18, color: p.orange),
+                  Icon(LucideIcons.flame, size: 18, color: p.tone3),
                   const SizedBox(width: Space.xs),
                   Expanded(
                     child: Text(

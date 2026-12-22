@@ -118,8 +118,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   children: [
                     IconBadge(
                       ios ? LucideIcons.cloud : LucideIcons.hardDrive,
-                      color: p.blueSoft,
-                      glyph: p.blue,
+                      color: p.toneSoft,
+                      glyph: p.tone2,
                       size: 44,
                     ),
                     const SizedBox(width: Space.m),

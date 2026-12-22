@@ -50,6 +50,8 @@ class DataControls {
         'Meal entry nutrient values are per source serving. amount and amountUnit are the amount eaten.',
         'null means the value was not recorded. It does not mean zero.',
         'sodiumMg is milligrams. fiberG and sugarG are grams.',
+        'effort on workoutSessions and activities is how hard the whole workout felt, 0 to 10. '
+            'checkIns go from 1 (worst) to 5 (best).',
         'activities: distanceM is metres, maxSpeed is metres per second, movingSec is seconds; '
             'distanceSource is gps or steps (an estimate from steps), steps is the step count. '
             'activityPoints are the raw GPS fixes (lat and lon in degrees, accuracy and altitude in metres).',
@@ -70,6 +72,7 @@ class DataControls {
         'mealEntries': meal ? await rows(db.mealEntries) : none,
         'programs': workout ? await rows(db.programs) : none,
         'bodyWeights': body ? await rows(db.bodyWeights) : none,
+        'checkIns': body ? await rows(db.checkIns) : none,
         'settings': settings,
         'aiProposals': workout && meal && body ? await rows(db.aiProposals) : none,
         'healthWrites': body ? await rows(db.healthWrites) : none,
@@ -124,6 +127,7 @@ class DataControls {
       await put(db.programs, 'programs', (j) => Program.fromJson(j, serializer: ser));
       await db.copyLegacyPlans();
       await put(db.bodyWeights, 'bodyWeights', (j) => BodyWeight.fromJson(j, serializer: ser));
+      await put(db.checkIns, 'checkIns', (j) => CheckInRow.fromJson(j, serializer: ser));
       await put(db.aiProposals, 'aiProposals', (j) => AiProposal.fromJson(j, serializer: ser));
       // Files from v7 have no usesGps: those activities all used GPS.
       await put(
@@ -157,6 +161,7 @@ class DataControls {
       db.mealEntries,
       db.programs,
       db.bodyWeights,
+      db.checkIns,
       db.foods,
       db.mealSlots,
       db.exercises,

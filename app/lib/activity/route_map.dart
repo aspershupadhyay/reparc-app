@@ -55,7 +55,7 @@ class _RouteMapState extends State<RouteMap> {
     final Widget body;
     if (mapTilerKey.isEmpty) {
       body = CustomPaint(
-        painter: RoutePainter(widget.points, line: p.brand, start: p.green, end: p.coral, grid: p.line),
+        painter: RoutePainter(widget.points, line: p.brand, start: p.tone4, end: p.tone1, grid: p.line),
         child: widget.points.length < 2
             ? Center(
                 child: Text(
@@ -96,8 +96,8 @@ class _RouteMapState extends State<RouteMap> {
           if (pts.isNotEmpty)
             MarkerLayer(
               markers: [
-                if (!widget.follow) Marker(point: pts.first, width: 14, height: 14, child: _Dot(p.green)),
-                Marker(point: pts.last, width: 18, height: 18, child: _Dot(widget.follow ? p.brand : p.coral)),
+                if (!widget.follow) Marker(point: pts.first, width: 14, height: 14, child: _Dot(p.tone4)),
+                Marker(point: pts.last, width: 18, height: 18, child: _Dot(widget.follow ? p.brand : p.tone1)),
               ],
             ),
           const RichAttributionWidget(

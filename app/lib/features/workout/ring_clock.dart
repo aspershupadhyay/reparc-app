@@ -16,11 +16,11 @@ List<Color> ringColors(RingPhase phase) {
   const p = Palette.dark;
   return switch (phase) {
     // Sunrise: getting warm.
-    RingPhase.warmup => [p.orange, p.energy],
+    RingPhase.warmup => [p.tone3, p.energy],
     // Heat: working.
-    RingPhase.set => [p.coral, p.orange],
+    RingPhase.set => [p.tone1, p.tone3],
     // Cool water: recovering.
-    RingPhase.rest => [p.blue, p.brand],
+    RingPhase.rest => [p.tone2, p.brand],
     RingPhase.paused => [p.onPanelSoft, p.onPanelSoft],
     RingPhase.ready => [p.brand, p.energy],
   };

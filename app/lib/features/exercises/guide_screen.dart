@@ -142,11 +142,11 @@ class GuideScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _InfoTile(icon: LucideIcons.arrowDown, label: 'Easier', text: e.easier, color: p.greenSoft),
+                child: _InfoTile(icon: LucideIcons.arrowDown, label: 'Easier', text: e.easier, color: p.toneSoft),
               ),
               const SizedBox(width: Space.m),
               Expanded(
-                child: _InfoTile(icon: LucideIcons.arrowUp, label: 'Harder', text: e.harder, color: p.orangeSoft),
+                child: _InfoTile(icon: LucideIcons.arrowUp, label: 'Harder', text: e.harder, color: p.toneSoft),
               ),
             ],
           ),
@@ -214,10 +214,10 @@ class _Muscles extends StatelessWidget {
       color: p.surface,
       child: Column(
         children: [
-          BodyMap(primary: e.primary, secondary: e.secondary, hot: p.coral, warm: p.orange, body: p.line, height: 170),
+          BodyMap(primary: e.primary, secondary: e.secondary, hot: p.tone1, warm: p.tone3, body: p.line, height: 170),
           const SizedBox(height: Space.m),
-          row('Main', p.coral, e.primary.map((m) => m.label)),
-          if (e.secondary.isNotEmpty) row('Helpers', p.orange, e.secondary.map((m) => m.label)),
+          row('Main', p.tone1, e.primary.map((m) => m.label)),
+          if (e.secondary.isNotEmpty) row('Helpers', p.tone3, e.secondary.map((m) => m.label)),
         ],
       ),
     );

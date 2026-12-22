@@ -5,11 +5,11 @@ import 'catalog/model.dart';
 
 /// One colour per body area, from the shared palette.
 (Color, Color) areaColors(Palette p, BodyArea a) => switch (a) {
-  BodyArea.chest => (p.coral, p.coralSoft),
-  BodyArea.back => (p.blue, p.blueSoft),
-  BodyArea.shoulders => (p.orange, p.orangeSoft),
+  BodyArea.chest => (p.tone1, p.toneSoft),
+  BodyArea.back => (p.tone2, p.toneSoft),
+  BodyArea.shoulders => (p.tone3, p.toneSoft),
   BodyArea.arms => (p.brand, p.brandSoft),
-  BodyArea.legs => (p.green, p.greenSoft),
-  BodyArea.glutes => (p.green, p.greenSoft),
-  BodyArea.core => (p.orange, p.orangeSoft),
+  BodyArea.legs => (p.tone4, p.toneSoft),
+  BodyArea.glutes => (p.tone4, p.toneSoft),
+  BodyArea.core => (p.tone3, p.toneSoft),
 };

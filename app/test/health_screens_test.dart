@@ -91,14 +91,18 @@ void main() {
     await pumpApp(tester, '/me/health');
     await tester.tap(find.text('Allow all'));
     await tester.pumpAndSettle();
-    // Steps and distance were already on; the other four go in one request.
+    // Steps and distance were already on; the others go in one request.
     expect(health.requested, [
       HealthFeature.activeEnergy,
       HealthFeature.weight,
+      HealthFeature.sleep,
+      HealthFeature.restingHeart,
+      HealthFeature.heartVariability,
+      HealthFeature.heartRate,
       HealthFeature.writeWorkouts,
       HealthFeature.writeMeals,
     ]);
-    expect(find.textContaining('Connected 3 of 4 types'), findsOneWidget);
+    expect(find.textContaining('Connected 7 of 8 types'), findsOneWidget);
     bool on(String label) => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, label)).value;
     expect(on('Active energy'), isTrue);
     expect(on('Body weight'), isFalse, reason: 'left unticked in the system sheet');
@@ -126,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Steps'), findsWidgets);
     expect(find.text('Allow all'), findsNothing, reason: 'Not Me → Health apps');
-    expect(find.text('DAY BY DAY'), findsOneWidget);
+    expect(find.text('Day by day'), findsOneWidget);
     expect(find.text('6,161 steps'), findsWidgets, reason: 'The average over the 2 days with data');
     expect(find.textContaining('2 of 30 days'), findsOneWidget);
     await unmount(tester);

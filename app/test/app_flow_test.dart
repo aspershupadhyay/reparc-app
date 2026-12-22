@@ -283,7 +283,7 @@ void main() {
 
     await tester.tap(find.text('Exercises'));
     await tester.pumpAndSettle();
-    expect(find.text('BODY PARTS'), findsOneWidget);
+    expect(find.text('Body parts'), findsOneWidget);
 
     // Arms opens a card for each of its muscles; a card opens its moves,
     // with picks to start.
@@ -297,7 +297,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Forearms. ')), findsOneWidget);
     await tester.tap(find.bySemanticsLabel(RegExp('^Biceps. ')));
     await tester.pumpAndSettle();
-    expect(find.text('START HERE'), findsOneWidget);
+    expect(find.text('Start here'), findsOneWidget);
     expect(find.textContaining('Barbell curl'), findsWidgets);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -321,8 +321,8 @@ void main() {
     await tester.tap(find.text('Air bike'));
     await tester.pumpAndSettle();
     expect(find.text('End'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('HOW TO DO IT'), 300, scrollable: find.byType(Scrollable).last);
-    expect(find.text('HOW TO DO IT'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('How to do it'), 300, scrollable: find.byType(Scrollable).last);
+    expect(find.text('How to do it'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Start workout with this'));
     await tester.pumpAndSettle();
@@ -382,6 +382,8 @@ void main() {
     expect(find.textContaining('For this amount: 300 kcal'), findsOneWidget);
     // A tap on plain text closes the number pad (iPhone's has no Done key).
     expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>(), isNotNull);
+    await tester.ensureVisible(find.textContaining('For this amount: 300 kcal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.textContaining('For this amount: 300 kcal'));
     await tester.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>(), isNull);

@@ -202,10 +202,10 @@ class _MealCard extends StatelessWidget {
     final p = context.pal;
     final t = Theme.of(context).textTheme;
     final (color, soft) = switch (meal.kind) {
-      MealKind.breakfast => (p.blue, p.blueSoft),
-      MealKind.lunch => (p.green, p.greenSoft),
-      MealKind.snack => (p.orange, p.orangeSoft),
-      MealKind.dinner => (p.coral, p.coralSoft),
+      MealKind.breakfast => (p.tone2, p.toneSoft),
+      MealKind.lunch => (p.tone4, p.toneSoft),
+      MealKind.snack => (p.tone3, p.toneSoft),
+      MealKind.dinner => (p.tone1, p.toneSoft),
     };
     final kcal = meal.total(Nutrient.energy);
     final prot = meal.total(Nutrient.protein);

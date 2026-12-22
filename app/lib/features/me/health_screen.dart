@@ -180,7 +180,7 @@ class HealthScreen extends ConsumerWidget {
             data: (a) => switch (a) {
               HealthAvailability.available => const SizedBox.shrink(),
               HealthAvailability.needsInstall => AppCard(
-                color: p.orangeSoft,
+                color: p.toneSoft,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -210,7 +210,7 @@ class HealthScreen extends ConsumerWidget {
                     Text('Connect everything at once', style: t.titleSmall),
                     const SizedBox(height: Space.xs),
                     Text(
-                      'Read: steps, distance, active energy, body weight. '
+                      'Read: steps, distance, active energy, body weight, sleep, and heart rate. '
                       'Write: finished workouts, runs, walks, and rides, and meals you mark as eaten.',
                       style: t.bodyMedium,
                     ),

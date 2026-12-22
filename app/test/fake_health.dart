@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:reparc/domain/heart.dart';
+import 'package:reparc/domain/sleep.dart';
 import 'package:reparc/domain/track.dart';
 import 'package:reparc/health/health_service.dart';
 import 'package:reparc/health/live_steps.dart';
@@ -10,6 +12,18 @@ class FakeHealth implements HealthSource {
   Map<String, double> energy = {};
   Map<String, double> distance = {};
   WeightReading? weight;
+  Map<String, double> weights = {};
+  List<SleepSpan> sleepSpans = [];
+  Map<String, double> resting = {};
+  Map<String, double> variability = {};
+  List<Beat> beats = [];
+
+  /// Every read fails, as when the health store is busy or was removed.
+  bool broken = false;
+  void _check() {
+    if (broken) throw StateError('Health store not available');
+  }
+
   HealthAvailability state = HealthAvailability.available;
   final requested = <HealthFeature>[];
   final workouts = <String>[];
@@ -54,6 +68,36 @@ class FakeHealth implements HealthSource {
 
   @override
   Future<WeightReading?> latestWeight(DateTime until) async => weight;
+
+  @override
+  Future<Map<String, double>> dailyWeight(DateTime fromDay, DateTime toDay) async => weights;
+
+  @override
+  Future<List<SleepSpan>> sleep(DateTime fromDay, DateTime toDay) async {
+    _check();
+    return sleepSpans;
+  }
+
+  @override
+  Future<Map<String, double>> dailyResting(DateTime fromDay, DateTime toDay) async {
+    _check();
+    return resting;
+  }
+
+  @override
+  Future<Map<String, double>> dailyVariability(DateTime fromDay, DateTime toDay) async {
+    _check();
+    return variability;
+  }
+
+  @override
+  Future<List<Beat>> heart(DateTime from, DateTime to, {Duration slice = const Duration(minutes: 1)}) async {
+    _check();
+    return [
+      for (final b in beats)
+        if (!b.at.isBefore(from) && b.at.isBefore(to)) b,
+    ];
+  }
 
   @override
   Future<bool> writeWorkout({

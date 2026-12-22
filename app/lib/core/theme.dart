@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'motion.dart';
 import 'palette.dart';
 import 'tokens.dart';
 
@@ -159,11 +160,15 @@ ThemeData buildTheme(Palette p) {
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
         shape: shape,
-        minimumSize: size,
+        minimumSize: WidgetStateProperty.all(const Size(minTarget, 56)),
         padding: pad,
         elevation: WidgetStateProperty.all(0),
         textStyle: WidgetStateProperty.all(t.labelLarge),
-        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? p.line : p.action),
+        backgroundBuilder: _press,
+        overlayColor: WidgetStateProperty.all(Colors.transparent),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.disabled) ? p.surfaceAlt : p.action,
+        ),
         foregroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.disabled) ? p.inkSoft : p.onAction,
         ),
@@ -248,13 +253,13 @@ ThemeData buildTheme(Palette p) {
     ),
     dividerTheme: DividerThemeData(color: p.line, space: 1, thickness: 1),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: p.bg,
-      modalBarrierColor: Colors.black.withValues(alpha: 0.35),
+      backgroundColor: p.sheet,
+      modalBarrierColor: Colors.black.withValues(alpha: 0.42),
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: p.inkSoft.withValues(alpha: 0.4),
+      dragHandleColor: p.track,
       dragHandleSize: const Size(36, 5),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.m))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: p.surface,
@@ -265,10 +270,10 @@ ThemeData buildTheme(Palette p) {
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: p.ink,
-      contentTextStyle: t.bodyMedium?.copyWith(color: p.surface),
-      actionTextColor: dark ? p.brand : p.energy,
+      contentTextStyle: t.bodyMedium?.copyWith(color: p.inverse),
+      actionTextColor: p.inverse,
       behavior: SnackBarBehavior.floating,
-      shape: const StadiumBorder(),
+      shape: const RoundedRectangleBorder(borderRadius: Radii.large),
     ),
     listTileTheme: ListTileThemeData(
       minVerticalPadding: Space.m,
@@ -277,8 +282,10 @@ ThemeData buildTheme(Palette p) {
       iconColor: p.ink,
     ),
     switchTheme: SwitchThemeData(
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.green : p.line),
-      thumbColor: WidgetStateProperty.all(const Color(0xFFFFFFFF)),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.ink : p.track),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? p.inverse : const Color(0xFFFFFFFF),
+      ),
       trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: p.brand),
@@ -300,6 +307,14 @@ ThemeData buildTheme(Palette p) {
     ),
   );
 }
+
+/// A main button shrinks a little under the finger instead of rippling.
+Widget _press(BuildContext context, Set<WidgetState> states, Widget? child) => AnimatedScale(
+  scale: states.contains(WidgetState.pressed) ? 0.97 : 1,
+  duration: motionOf(context, Motion.quick),
+  curve: Motion.glide,
+  child: child,
+);
 
 /// Uses the platform page transition, or a dissolve when the user asked
 /// the system to reduce motion (handbook 3.12).

@@ -14,7 +14,7 @@ import 'rig/skeleton.dart';
 RigStyle rigStyle(Palette p) => RigStyle(
   body: const Color(0xFF8FA3A8),
   primary: p.energy,
-  secondary: p.orange,
+  secondary: p.tone3,
   steel: const Color(0xFFB8C4C7),
   plate: const Color(0xFF2B373B),
   pad: const Color(0xFF1E5B66),

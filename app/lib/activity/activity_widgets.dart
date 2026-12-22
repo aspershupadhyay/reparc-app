@@ -136,8 +136,8 @@ class ActivityHistoryCard extends ConsumerWidget {
             Container(
               width: 56,
               height: 56,
-              decoration: BoxDecoration(color: p.greenSoft, borderRadius: Radii.medium),
-              child: Icon(activityIcon(a.kind), color: p.green),
+              decoration: BoxDecoration(color: p.toneSoft, borderRadius: Radii.medium),
+              child: Icon(activityIcon(a.kind), color: p.tone4),
             ),
             const SizedBox(width: Space.m),
             Expanded(

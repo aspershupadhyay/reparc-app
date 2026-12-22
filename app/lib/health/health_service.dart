@@ -4,14 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:health/health.dart';
 
+import '../domain/heart.dart';
+import '../domain/sleep.dart';
 import '../domain/track.dart';
 
 /// One health feature the user can switch on by itself (handbook 9.2).
 ///
 /// Each feature names one data type, whether RepArc reads or writes it, and
 /// why. RepArc asks the operating system for that type only when the user
-/// switches the feature on. Heart rate, sleep, location, and clinical records
-/// are not requested (handbook 9.3).
+/// switches the feature on. Sleep and heart types are read only, and are
+/// never shared with an AI app ([aiReadable]; D-041). Location, blood
+/// values, cycle, and clinical records are not requested (handbook 9.3).
 enum HealthFeature {
   steps(
     'Steps',
@@ -41,6 +44,34 @@ enum HealthFeature {
     HealthDataType.WEIGHT,
     HealthDataAccess.READ,
   ),
+  sleep(
+    'Sleep',
+    'Read',
+    'Shows how long and how regularly you sleep, and uses it for readiness.',
+    HealthDataType.SLEEP_ASLEEP,
+    HealthDataAccess.READ,
+  ),
+  restingHeart(
+    'Resting heart rate',
+    'Read',
+    'Compares your week with your own normal, for readiness.',
+    HealthDataType.RESTING_HEART_RATE,
+    HealthDataAccess.READ,
+  ),
+  heartVariability(
+    'Heart rate variability',
+    'Read',
+    'Compares your week with your own normal, for readiness.',
+    HealthDataType.HEART_RATE_VARIABILITY_RMSSD,
+    HealthDataAccess.READ,
+  ),
+  heartRate(
+    'Heart rate',
+    'Read',
+    'Shows your zones in workouts, runs, walks, and rides.',
+    HealthDataType.HEART_RATE,
+    HealthDataAccess.READ,
+  ),
   writeWorkouts(
     'Workouts',
     'Write',
@@ -67,11 +98,32 @@ enum HealthFeature {
 
   /// The platform's type. Apple Health keeps walking and running distance
   /// as its own type; Health Connect has one distance type.
-  HealthDataType get type =>
-      this == HealthFeature.distance && Platform.isIOS ? HealthDataType.DISTANCE_WALKING_RUNNING : _type;
+  ///
+  /// Apple Health keeps heart rate variability as SDNN, Health Connect as
+  /// RMSSD. The app never compares the two.
+  HealthDataType get type => !Platform.isIOS
+      ? _type
+      : switch (this) {
+          HealthFeature.distance => HealthDataType.DISTANCE_WALKING_RUNNING,
+          HealthFeature.heartVariability => HealthDataType.HEART_RATE_VARIABILITY_SDNN,
+          _ => _type,
+        };
   final HealthDataAccess permission;
 
   bool get writes => permission == HealthDataAccess.WRITE;
+
+  /// Types the AI health tool may return when the user allows it. Sleep and
+  /// heart data stay out: that needs its own decision (D-041).
+  bool get aiReadable => switch (this) {
+    steps || distance || activeEnergy || weight => true,
+    _ => false,
+  };
+
+  /// Sleep and heart types, which the readiness signals use.
+  bool get isRecovery => switch (this) {
+    sleep || restingHeart || heartVariability || heartRate => true,
+    _ => false,
+  };
 }
 
 enum HealthAvailability {
@@ -129,6 +181,23 @@ abstract class HealthSource {
   /// Latest weight on or before [until], within the last 90 days.
   Future<WeightReading?> latestWeight(DateTime until);
 
+  /// Every weigh-in from [fromDay] to [toDay], in kg, latest of each day.
+  Future<Map<String, double>> dailyWeight(DateTime fromDay, DateTime toDay);
+
+  /// Sleep stretches that end from [fromDay] to [toDay], from every source.
+  Future<List<SleepSpan>> sleep(DateTime fromDay, DateTime toDay);
+
+  /// Resting heart rate per local day, in beats a minute.
+  Future<Map<String, double>> dailyResting(DateTime fromDay, DateTime toDay);
+
+  /// Heart rate variability per local day, in milliseconds: the average of
+  /// the readings between midnight and noon, so nights compare with nights.
+  Future<Map<String, double>> dailyVariability(DateTime fromDay, DateTime toDay);
+
+  /// Average heart rate for each [slice] between two moments. A slice with no
+  /// reading is left out.
+  Future<List<Beat>> heart(DateTime from, DateTime to, {Duration slice = const Duration(minutes: 1)});
+
   /// Writes a workout. [activity] makes it a run, walk, or ride; without
   /// it the workout is strength training.
   Future<bool> writeWorkout({
@@ -178,6 +247,19 @@ List<(DateTime, DateTime, int)> dayRuns(DateTime fromDay, DateTime toDay) {
   if (runStart != null) runs.add((runStart, day, Duration.secondsPerDay));
   return runs;
 }
+
+/// One stretch from the Android side (MainActivity, "sleep"). Null when a
+/// field is missing, so one bad record never hides the night.
+SleepSpan? sleepSpanFrom(Map<Object?, Object?> r) => switch (r) {
+  {'start': final int start, 'end': final int end, 'stage': final String stage, 'source': final String source} =>
+    SleepSpan(
+      DateTime.fromMillisecondsSinceEpoch(start),
+      DateTime.fromMillisecondsSinceEpoch(end),
+      SleepStage.values.asNameMap()[stage] ?? SleepStage.asleep,
+      source,
+    ),
+  _ => null,
+};
 
 /// The real platform stores through the `health` package.
 class PlatformHealth implements HealthSource {
@@ -309,6 +391,111 @@ class PlatformHealth implements HealthSource {
       if (v is NumericHealthValue) return WeightReading(v.numericValue.toDouble(), p.dateFrom, p.sourceName);
     }
     return null;
+  }
+
+  @override
+  Future<Map<String, double>> dailyWeight(DateTime fromDay, DateTime toDay) async {
+    final points = await _points(HealthDataType.WEIGHT, fromDay, toDay);
+    points.sort((a, b) => a.dateFrom.compareTo(b.dateFrom));
+    return {
+      for (final p in points)
+        if (p.value case NumericHealthValue(:final numericValue)) _day(p.dateFrom.toLocal()): numericValue.toDouble(),
+    };
+  }
+
+  /// The mean of each day's readings. [inDay] leaves readings out.
+  Future<Map<String, double>> _dailyMean(
+    HealthFeature f,
+    DateTime fromDay,
+    DateTime toDay, {
+    bool Function(DateTime)? inDay,
+  }) async {
+    final sums = <String, (double, int)>{};
+    for (final p in await _points(f.type, fromDay, toDay)) {
+      final v = p.value;
+      if (v is! NumericHealthValue || v.numericValue <= 0) continue;
+      final at = p.dateFrom.toLocal();
+      if (inDay != null && !inDay(at)) continue;
+      final (sum, n) = sums[_day(at)] ?? (0.0, 0);
+      sums[_day(at)] = (sum + v.numericValue, n + 1);
+    }
+    return {for (final e in sums.entries) e.key: e.value.$1 / e.value.$2};
+  }
+
+  @override
+  Future<Map<String, double>> dailyResting(DateTime fromDay, DateTime toDay) =>
+      _dailyMean(HealthFeature.restingHeart, fromDay, toDay);
+
+  @override
+  Future<Map<String, double>> dailyVariability(DateTime fromDay, DateTime toDay) =>
+      _dailyMean(HealthFeature.heartVariability, fromDay, toDay, inDay: (t) => t.hour < 12);
+
+  @override
+  Future<List<SleepSpan>> sleep(DateTime fromDay, DateTime toDay) async {
+    await _ready();
+    // A night starts the evening before.
+    final from = DateTime(fromDay.year, fromDay.month, fromDay.day - 1, 12);
+    final to = DateTime(toDay.year, toDay.month, toDay.day + 1);
+    if (Platform.isAndroid) {
+      final raw = await _channel.invokeListMethod<Map<Object?, Object?>>('sleep', {
+        'from': from.millisecondsSinceEpoch,
+        'to': to.millisecondsSinceEpoch,
+      });
+      return [for (final r in raw ?? const <Map<Object?, Object?>>[]) ?sleepSpanFrom(r)];
+    }
+    const stages = {
+      HealthDataType.SLEEP_ASLEEP: SleepStage.asleep,
+      HealthDataType.SLEEP_LIGHT: SleepStage.light,
+      HealthDataType.SLEEP_DEEP: SleepStage.deep,
+      HealthDataType.SLEEP_REM: SleepStage.rem,
+      HealthDataType.SLEEP_AWAKE: SleepStage.awake,
+    };
+    final points = await _health.getHealthDataFromTypes(
+      types: stages.keys.toList(),
+      startTime: from,
+      endTime: to,
+    );
+    return [
+      for (final p in points)
+        if (stages[p.type] case final stage?) SleepSpan(p.dateFrom.toLocal(), p.dateTo.toLocal(), stage, p.sourceName),
+    ];
+  }
+
+  @override
+  Future<List<Beat>> heart(DateTime from, DateTime to, {Duration slice = const Duration(minutes: 1)}) async {
+    if (!to.isAfter(from)) return const [];
+    await _ready();
+    final out = <Beat>[];
+    // Health Connect allows 5,000 groups in one request.
+    final most = slice * 4000;
+    for (var a = from; a.isBefore(to); a = a.add(most)) {
+      final end = a.add(most), b = end.isBefore(to) ? end : to;
+      if (Platform.isAndroid) {
+        final raw = await _channel.invokeListMethod<Map<Object?, Object?>>('heart', {
+          'from': a.millisecondsSinceEpoch,
+          'to': b.millisecondsSinceEpoch,
+          'sliceSec': slice.inSeconds,
+        });
+        for (final r in raw ?? const <Map<Object?, Object?>>[]) {
+          if (r case {'at': final int at, 'bpm': final num bpm} when bpm > 0) {
+            out.add(Beat(DateTime.fromMillisecondsSinceEpoch(at), bpm.toDouble()));
+          }
+        }
+      } else {
+        // HealthKit averages discrete types over each interval.
+        for (final p in await _health.getHealthIntervalDataFromTypes(
+          startDate: a,
+          endDate: b,
+          types: [HealthDataType.HEART_RATE],
+          interval: slice.inSeconds,
+        )) {
+          if (p.value case NumericHealthValue(:final numericValue) when numericValue > 0) {
+            out.add(Beat(p.dateFrom.toLocal(), numericValue.toDouble()));
+          }
+        }
+      }
+    }
+    return out..sort((a, b) => a.at.compareTo(b.at));
   }
 
   @override

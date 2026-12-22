@@ -6,6 +6,7 @@ import '../core/palette.dart';
 import '../core/theme.dart';
 import '../data/providers.dart';
 import '../features/intro/intro.dart';
+import 'look_reveal.dart';
 
 final _light = buildTheme(Palette.light);
 final _dark = buildTheme(Palette.dark);
@@ -30,10 +31,13 @@ class ReparcApp extends ConsumerWidget {
       theme: _light,
       darkTheme: _dark,
       themeMode: mode,
+      // The reveal shows the change of look; a cross-fade under it would not
+      // be seen (look_reveal.dart).
+      themeAnimationDuration: Duration.zero,
       routerConfig: router,
       scrollBehavior: const _IosScroll(),
       builder: (context, child) {
-        final page = _DismissKeyboard(child: child ?? const SizedBox.shrink());
+        final page = LookReveal(child: _DismissKeyboard(child: child ?? const SizedBox.shrink()));
         return intro ? IntroGate(child: page) : page;
       },
     );

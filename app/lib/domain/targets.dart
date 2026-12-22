@@ -7,6 +7,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'body_trend.dart';
 import 'nutrition.dart';
 
 enum Sex {
@@ -123,7 +124,7 @@ class Profile {
 
 /// One target: an amount to reach, or a limit to stay under.
 class Target {
-  const Target(this.nutrient, this.amount, {required this.rule, required this.source, this.isLimit = false});
+  const Target(this.nutrient, this.amount, {required this.rule, required this.source, this.isLimit = false, this.note});
   final Nutrient nutrient;
   final double amount;
 
@@ -133,6 +134,9 @@ class Target {
 
   /// True for "stay under" values (sugar, salt).
   final bool isLimit;
+
+  /// Set when a safety limit changed the number (body_trend.dart).
+  final SafetyNote? note;
 
   /// Share reached, 0 or more. Null when nothing is logged.
   double? progress(double? eaten) => eaten == null || amount <= 0 ? null : eaten / amount;
@@ -186,17 +190,30 @@ List<Target> dailyTargets(Profile p) {
       source: proteinSource,
     ),
   );
-  if (!p.isComplete) return out;
+  // Growth needs its own charts, so the app gives no energy target under 18.
+  if (!p.isComplete || p.ageYears! < adultAge) return out;
 
-  final energy = _round(maintenanceEnergy(p) * p.goal!.energyFactor, 10);
-  final goalWord = switch (p.goal!) {
+  final (goal, underweight) = safeGoal(p);
+  final wanted = _round(maintenanceEnergy(p) * goal.energyFactor, 10);
+  final floor = energyFloor(p.sex!);
+  final energy = math.max(wanted, floor);
+  final note = wanted < floor ? SafetyNote.floor : underweight;
+  final goalWord = switch (goal) {
     BodyGoal.lose => '20% under',
     BodyGoal.maintain => 'equal to',
     BodyGoal.gain => '10% over',
   };
   out.insert(
     0,
-    Target(Nutrient.energy, energy, rule: '$goalWord the energy you burn in a day', source: energySource),
+    Target(
+      Nutrient.energy,
+      energy,
+      rule: note == SafetyNote.floor
+          ? 'The lowest target the app sets for you'
+          : '$goalWord the energy you burn in a day',
+      source: energySource,
+      note: note,
+    ),
   );
   final fat = math.max(_round(energy * 0.25 / 9, 5), _round(w * 0.6, 5));
   final carbs = math.max(0.0, _round((energy - protein * 4 - fat * 9) / 4, 5));

@@ -262,12 +262,12 @@ class _ActiveRoadmap extends ConsumerWidget {
                     height: 44,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: i == prog.nextDay ? p.energyStrong : p.surfaceAlt,
+                      color: i == prog.nextDay ? p.ink : p.surfaceAlt,
                       borderRadius: Radii.small,
                     ),
                     child: Text(
                       i < plan.weekdays.length ? _dayNames[(plan.weekdays[i] - 1) % 7] : 'D${i + 1}',
-                      style: t.labelMedium?.copyWith(color: i == prog.nextDay ? p.on(p.energyStrong) : p.ink),
+                      style: t.labelMedium?.copyWith(color: i == prog.nextDay ? p.on(p.ink) : p.ink),
                     ),
                   ),
                   title: Text(i == prog.nextDay ? '${d.name} · next' : d.name),
@@ -1028,7 +1028,7 @@ class _ItemRow extends StatelessWidget {
                     if (main)
                       Text(
                         'MAIN LIFT',
-                        style: t.labelSmall?.copyWith(color: p.energyStrong, letterSpacing: 0.6).w(FontWeight.w700),
+                        style: t.labelSmall?.copyWith(color: p.ink, letterSpacing: 0.6).w(FontWeight.w700),
                       ),
                     Row(
                       children: [

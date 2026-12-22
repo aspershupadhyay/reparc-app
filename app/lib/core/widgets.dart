@@ -44,9 +44,7 @@ class AppCard extends StatelessWidget {
   }
 }
 
-/// Group label above a card, in the iOS grouped-list style: small grey
-/// capitals, lined up with the text inside the card. It stays quieter than
-/// the page title and the rows it labels (handbook 3.8, type roles).
+/// Heading above a group on an inner page.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.title, {super.key, this.action, this.top = Space.xl});
   final String title;
@@ -56,16 +54,11 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(top: top, bottom: action == null ? Space.s : 0, left: Space.l),
+      padding: EdgeInsets.only(top: top, bottom: action == null ? Space.s : 0),
       child: Row(
         children: [
           Expanded(
-            child: Semantics(
-              header: true,
-              label: title,
-              excludeSemantics: true,
-              child: Text(title.toUpperCase(), style: sectionLabelStyle(context)),
-            ),
+            child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
           ),
           ?action,
         ],
@@ -74,9 +67,9 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-/// Small grey capitals for group labels (iOS footnote style).
+/// A quiet label above a value or a small group.
 TextStyle? sectionLabelStyle(BuildContext context) =>
-    Theme.of(context).textTheme.bodySmall?.copyWith(color: context.pal.inkSoft, letterSpacing: 0.4).w(FontWeight.w600);
+    Theme.of(context).textTheme.bodySmall?.copyWith(color: context.pal.inkSoft).w(FontWeight.w600);
 
 /// The bar under a page that holds its one main button. A hairline marks
 /// where the list ends, so content never looks cut off under the button.
@@ -256,7 +249,7 @@ class Metric extends StatelessWidget {
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, this.icon, required this.title, this.body, this.action, this.color});
 
-  /// Optional. Leave it out when the next step says enough (handbook 3.16).
+  /// Kept for callers; the plain layout does not draw it.
   final IconData? icon;
   final String title;
   final String? body;
@@ -267,22 +260,15 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final p = context.pal;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: Space.xl, vertical: Space.xxl),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xl),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (icon != null) ...[
-            IconBadge(icon!, color: color ?? p.brandSoft, glyph: p.brand, size: 64),
-            const SizedBox(height: Space.l),
-          ],
-          Text(title, style: t.titleMedium, textAlign: TextAlign.center),
+          Text(title, style: t.titleLarge),
           if (body != null) ...[
             const SizedBox(height: Space.xs),
-            Text(
-              body!,
-              style: t.bodyMedium?.copyWith(color: p.inkSoft),
-              textAlign: TextAlign.center,
-            ),
+            Text(body!, style: t.bodyMedium?.copyWith(color: p.inkSoft)),
           ],
           if (action != null) ...[const SizedBox(height: Space.l), action!],
         ],
@@ -331,7 +317,7 @@ class StatusLine extends StatelessWidget {
   }
 }
 
-/// iOS-style segmented control: a grey track with a raised thumb.
+/// Segmented control: the thumb slides to the chosen part.
 class PillTabs<T> extends StatelessWidget {
   const PillTabs({
     super.key,
@@ -356,75 +342,83 @@ class PillTabs<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final t = Theme.of(context).textTheme;
-    final dark = p.brightness == Brightness.dark;
+    final i = values.indexOf(selected);
     return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: compact ? Colors.transparent : p.ink.withValues(alpha: dark ? 0.16 : 0.07),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.medium),
+      child: Stack(
         children: [
-          for (final v in values)
-            Expanded(
-              child: Semantics(
-                selected: v == selected,
-                button: true,
-                label: label(v),
-                onTap: () => onChanged(v),
-                excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    if (v != selected) HapticFeedback.selectionClick();
-                    onChanged(v);
-                  },
-                  child: AnimatedContainer(
-                    duration: motionOf(context, Motion.standard),
-                    curve: Motion.change,
-                    constraints: const BoxConstraints(minHeight: 40),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: Space.s),
+          if (i >= 0)
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: motionOf(context, Motion.page),
+                curve: Motion.glide,
+                alignment: Alignment(values.length < 2 ? 0 : -1 + 2 * i / (values.length - 1), 0),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / values.length,
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: v != selected
-                          ? Colors.transparent
-                          : compact
-                          ? p.ink.withValues(alpha: dark ? 0.16 : 0.07)
-                          : (dark ? const Color(0xFF636366) : p.surface),
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: v == selected && !dark && !compact
-                          ? [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.10),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (icon != null) ...[
-                          Icon(icon!(v), size: 16, color: p.ink),
-                          const SizedBox(width: 6),
-                        ],
-                        // Shrinks a little instead of cutting the label off.
-                        Flexible(
-                          child: OneLine(
-                            label(v),
-                            style: (v == selected ? t.labelMedium : t.bodyMedium)?.copyWith(
-                              color: compact && v != selected ? p.inkSoft : p.ink,
-                              fontSize: compact ? 13 : 14,
-                            ),
+                      color: p.brightness == Brightness.dark ? p.track : p.surface,
+                      borderRadius: BorderRadius.circular(11),
+                      boxShadow: [
+                        if (p.brightness == Brightness.light)
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.10),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
                           ),
-                        ),
                       ],
                     ),
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
             ),
+          Row(
+            children: [
+              for (final v in values)
+                Expanded(
+                  child: Semantics(
+                    selected: v == selected,
+                    button: true,
+                    label: label(v),
+                    onTap: () => onChanged(v),
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (v != selected) HapticFeedback.selectionClick();
+                        onChanged(v);
+                      },
+                      child: Container(
+                        constraints: BoxConstraints(minHeight: compact ? 38 : 44),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (icon != null) ...[
+                              Icon(icon!(v), size: 16, color: p.ink),
+                              const SizedBox(width: 6),
+                            ],
+                            // Shrinks a little instead of cutting the label off.
+                            Flexible(
+                              child: OneLine(
+                                label(v),
+                                style: (v == selected ? t.labelMedium : t.bodyMedium)?.copyWith(
+                                  color: v == selected ? p.ink : p.inkSoft,
+                                  fontSize: compact ? 13 : 15,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -713,15 +707,89 @@ Future<T?> guardedWrite<T>(BuildContext context, Future<T> Function() write, {St
 
 String _reason(Object e) => e is StateError ? e.message : 'Try again.';
 
-/// Bottom sheet with the shared layout.
+/// Bottom sheet with the shared layout. The page behind steps back while
+/// the sheet is up, and follows the finger when the sheet is dragged down.
 Future<T?> showAppSheet<T>(BuildContext context, WidgetBuilder builder) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (context) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: builder(context),
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return navigator.push(
+    _AppSheetRoute<T>(
+      capturedThemes: InheritedTheme.capture(from: context, to: navigator.context),
+      barrierLabel: MaterialLocalizations.of(context).scrimLabel,
+      barrierOnTapHint: MaterialLocalizations.of(
+        context,
+      ).scrimOnTapHint(MaterialLocalizations.of(context).bottomSheetLabel),
+      still: reduceMotion(context),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: builder(context),
+      ),
+    ),
+  );
+}
+
+class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _AppSheetRoute({
+    required super.builder,
+    required super.capturedThemes,
+    required super.barrierLabel,
+    required super.barrierOnTapHint,
+    required this.still,
+  }) : super(
+         isScrollControlled: true,
+         useSafeArea: true,
+         constraints: const BoxConstraints(maxWidth: 640),
+         modalBarrierColor: Colors.black.withValues(alpha: 0.42),
+         sheetAnimationStyle: still
+             ? AnimationStyle.noAnimation
+             : const AnimationStyle(
+                 duration: Motion.page,
+                 reverseDuration: Motion.expanded,
+                 curve: Motion.glide,
+                 reverseCurve: Curves.easeInCubic,
+               ),
+       );
+
+  final bool still;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition => still ? null : _stepBack;
+
+  static Widget? _stepBack(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondary,
+    bool allowSnapshotting,
+    Widget? child,
+  ) => _StepBack(animation: secondary, child: child ?? const SizedBox.shrink());
+}
+
+/// The page under a sheet: a little smaller, with round corners.
+class _StepBack extends StatelessWidget {
+  const _StepBack({required this.animation, required this.child});
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: animation.isDismissed ? Colors.transparent : Colors.black,
+    child: AnimatedBuilder(
+      animation: animation,
+      child: RepaintBoundary(child: child),
+      builder: (_, child) {
+        final v = Curves.easeOutCubic.transform(animation.value.clamp(0.0, 1.0));
+        return Transform.translate(
+          offset: Offset(0, 10 * v),
+          child: Transform.scale(
+            scale: 1 - 0.06 * v,
+            alignment: Alignment.topCenter,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28 * v),
+              clipBehavior: v == 0 ? Clip.none : Clip.antiAlias,
+              child: child,
+            ),
+          ),
+        );
+      },
     ),
   );
 }

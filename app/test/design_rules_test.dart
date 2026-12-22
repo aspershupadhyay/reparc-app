@@ -174,15 +174,18 @@ void main() {
     expect(sizes, isEmpty, reason: 'Use the theme text styles, not a new font size (handbook 3.8).');
   });
 
-  test('category colours do not tint icon badges in a rainbow', () {
-    // D-032: category colours (coral, blue, orange, green) show data only.
-    // A list of three or more of them, cycled over cards, is decoration.
-    // Two-colour lists (a ring's gradient for one phase) are data.
-    final rainbow = RegExp(r'\[\s*(p\.(coral|blue|orange|green)\s*,\s*){2,}p\.(coral|blue|orange|green)');
+  test('no colour names outside the palette: one accent, ink', () {
+    // D-040: the app is black, white, and steel. Colour comes from plates and
+    // food, which are drawn from palette.dart. The old category colours and
+    // Material's named colours must not come back.
+    final old = RegExp(r'\bp\.(coral|blue|orange|green|energyStrong)\b');
+    final named = RegExp(
+      r'\bColors\.(red|pink|purple|deepPurple|indigo|blue|lightBlue|cyan|teal|green|lightGreen|lime|yellow|amber|orange|deepOrange|brown)\b',
+    );
     final hits = <String>[
       for (final f in _sources())
-        if (rainbow.hasMatch(f.readAsStringSync())) f.path,
+        if (old.hasMatch(f.readAsStringSync()) || named.hasMatch(f.readAsStringSync())) f.path,
     ];
-    expect(hits, isEmpty, reason: 'Card and row icons are neutral (D-032).');
+    expect(hits, isEmpty, reason: 'Use ink, a tone, or a plate colour (handbook 3.8, D-040).');
   });
 }

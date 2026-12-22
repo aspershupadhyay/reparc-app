@@ -44,7 +44,8 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
   navigatorKey: rootNavigatorKey,
   initialLocation: initialLocation,
   routes: [
-    StatefulShellRoute.indexedStack(
+    StatefulShellRoute(
+      navigatorContainerBuilder: (context, shell, children) => TabStage(index: shell.currentIndex, children: children),
       builder: (context, state, shell) => AppShell(shell: shell),
       branches: [
         StatefulShellBranch(

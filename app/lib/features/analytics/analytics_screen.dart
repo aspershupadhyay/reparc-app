@@ -216,7 +216,7 @@ class _Activity extends ConsumerWidget {
             Bars(
               values: [for (final d in days) stepsOn(d)?.toDouble()],
               labels: [fmtDayMonth(s.fromDay), fmtDayMonth(s.toDay)],
-              color: p.green,
+              color: p.tone4,
               height: 100,
               semanticLabel: 'Steps per day. ${withSteps.length} of ${days.length} days have data.',
             ),
@@ -620,7 +620,7 @@ class _StrengthTrendState extends ConsumerState<_StrengthTrend> {
             const SizedBox(height: Space.m),
             LineChart(
               points: trend,
-              color: p.blue,
+              color: p.tone2,
               semanticLabel: 'Estimated one-rep max on ${trend.length} days.',
             ),
           ],
@@ -655,7 +655,7 @@ class _WeeklyVolume extends StatelessWidget {
           Bars(
             values: [for (final w in weeks) byWeek[w] == null ? null : byWeek[w]! * factor],
             labels: [fmtDayMonth(weeks.first), fmtDayMonth(weeks.last)],
-            color: p.blue,
+            color: p.tone2,
             height: 100,
             semanticLabel: 'Total lifted per week. ${byWeek.length} weeks have data.',
           ),
@@ -717,7 +717,7 @@ class _BodyWeight extends StatelessWidget {
           else
             LineChart(
               points: inRange,
-              color: p.green,
+              color: p.tone4,
               height: 100,
               semanticLabel: '${inRange.length} weight check-ins in this range.',
             ),
@@ -744,10 +744,10 @@ class _MealTab extends StatelessWidget {
     final logged = s.mealDays.length;
     final rows = [
       if (showEnergy) (Nutrient.energy, p.brand),
-      (Nutrient.protein, p.coral),
-      (Nutrient.carbs, p.orange),
-      (Nutrient.fiber, p.green),
-      (Nutrient.fat, p.blue),
+      (Nutrient.protein, p.tone1),
+      (Nutrient.carbs, p.tone3),
+      (Nutrient.fiber, p.tone4),
+      (Nutrient.fat, p.tone2),
       (Nutrient.sugar, p.inkSoft),
       (Nutrient.sodium, p.inkSoft),
     ];
@@ -852,7 +852,7 @@ class _MealTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Space.m),
-        for (final (n, color) in [(Nutrient.protein, p.coral), (Nutrient.fiber, p.green)]) ...[
+        for (final (n, color) in [(Nutrient.protein, p.tone1), (Nutrient.fiber, p.tone4)]) ...[
           AppCard(
             padding: const EdgeInsets.all(Space.l),
             child: Column(
@@ -927,7 +927,7 @@ class _Nutrition extends StatelessWidget {
             children: [
               Donut(
                 size: 120,
-                parts: [(ck, p.orange), (pk, p.coral), (fk, p.blue)],
+                parts: [(ck, p.tone3), (pk, p.tone1), (fk, p.tone2)],
                 semanticLabel: 'Macro split by energy. Carbs ${pct(ck)}, protein ${pct(pk)}, fat ${pct(fk)}.',
                 child: showEnergy
                     ? Column(
@@ -943,9 +943,9 @@ class _Nutrition extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    _Legend('Carbs', p.orange, n.carbsG, pct(ck)),
-                    _Legend('Protein', p.coral, n.proteinG, pct(pk)),
-                    _Legend('Fat', p.blue, n.fatG, pct(fk)),
+                    _Legend('Carbs', p.tone3, n.carbsG, pct(ck)),
+                    _Legend('Protein', p.tone1, n.proteinG, pct(pk)),
+                    _Legend('Fat', p.tone2, n.fatG, pct(fk)),
                   ],
                 ),
               ),

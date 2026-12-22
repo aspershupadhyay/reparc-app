@@ -282,7 +282,7 @@ class _History extends ConsumerWidget {
                                   ),
                                   if (incomplete) ...[
                                     const SizedBox(height: 4),
-                                    Tag('Incomplete', color: p.orangeSoft),
+                                    Tag('Incomplete', color: p.toneSoft),
                                   ],
                                 ],
                               ),

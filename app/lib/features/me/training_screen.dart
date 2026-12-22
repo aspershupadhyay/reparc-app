@@ -238,7 +238,7 @@ class _OnTimeTileState extends ConsumerState<OnTimeTile> {
     if (_onTime != false) return const SizedBox.shrink();
     final p = context.pal;
     return ListTile(
-      leading: IconBadge(LucideIcons.alarmClock, color: p.orangeSoft, glyph: p.orange, size: 40),
+      leading: IconBadge(LucideIcons.alarmClock, color: p.toneSoft, glyph: p.tone3, size: 40),
       title: const Text('On-time cues when locked'),
       subtitle: const Text('Allow "Alarms & reminders" so the countdown is not late. Else only the main cues play'),
       trailing: const Icon(LucideIcons.chevronRight),

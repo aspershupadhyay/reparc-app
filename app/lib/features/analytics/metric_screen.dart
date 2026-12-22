@@ -50,10 +50,10 @@ enum TrendMetric {
   final bool sum;
 
   Color color(Palette p) => switch (this) {
-    steps || distance => p.green,
-    activeEnergy || eaten => p.orange,
-    protein => p.coral,
-    weight => p.blue,
+    steps || distance => p.tone4,
+    activeEnergy || eaten => p.tone3,
+    protein => p.tone1,
+    weight => p.tone2,
     workouts || volume => p.brand,
   };
 }

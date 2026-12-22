@@ -8,6 +8,15 @@ import 'package:reparc/domain/roadmap.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 /// Upgrades a database written by schema v1 (handbook 7.5).
+/// Takes a file with today's schema back to before v9.
+void _beforeV9(sql.Database raw) {
+  raw.execute('ALTER TABLE workout_sessions DROP COLUMN effort');
+  if (raw.select("SELECT 1 FROM sqlite_master WHERE name = 'activities'").isNotEmpty) {
+    raw.execute('ALTER TABLE activities DROP COLUMN effort');
+  }
+  raw.execute('DROP TABLE check_ins');
+}
+
 void main() {
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('reparc-mig'));
@@ -38,7 +47,7 @@ void main() {
     expect(slots['own']!.kind, isNull);
     expect(slots['own']!.name, 'Pre-workout');
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data.values.first, 8);
+    expect(v.data.values.first, 9);
     await db.close();
   });
 
@@ -68,7 +77,7 @@ void main() {
     expect(await db.select(db.aiProposals).get(), isEmpty);
     expect(await db.select(db.healthWrites).get(), isEmpty);
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data.values.first, 8);
+    expect(v.data.values.first, 9);
     await db.close();
   });
 
@@ -107,7 +116,7 @@ void main() {
     expect(await db.select(db.programs).get(), isEmpty);
     expect(await db.select(db.bodyWeights).get(), isEmpty);
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data.values.first, 8);
+    expect(v.data.values.first, 9);
     await db.close();
   });
 
@@ -175,7 +184,7 @@ void main() {
     // Running the copy again changes nothing.
     expect(await db.copyLegacyPlans(), 0);
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data.values.first, 8);
+    expect(v.data.values.first, 9);
     await db.close();
   });
 
@@ -206,6 +215,7 @@ void main() {
       "('reps', '$t', '$t', 'se1', 2, 'working', 8, 30, 0), "
       "('own', '$t', '$t', 'se2', 0, 'timed', NULL, 60, 0)",
     );
+    _beforeV9(raw);
     raw.execute('PRAGMA user_version = 5');
     raw.close();
 
@@ -220,7 +230,7 @@ void main() {
       reason: 'A set outside a plan is the user\'s',
     );
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data.values.first, 8);
+    expect(v.data.values.first, 9);
     await db.close();
   });
 
@@ -239,6 +249,7 @@ void main() {
       'INSERT INTO workout_sessions (id, created_at, updated_at, name, status, started_at, utc_offset_minutes, '
       "time_zone_name) VALUES ('w1', '$t', '$t', 'Push', 'finished', '$t', 330, 'IST')",
     );
+    _beforeV9(raw);
     raw.execute('PRAGMA user_version = 6');
     raw.close();
 
@@ -247,7 +258,7 @@ void main() {
     expect(await db.select(db.activities).get(), isEmpty);
     expect(await db.select(db.activityPoints).get(), isEmpty);
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data.values.first, 8);
+    expect(v.data.values.first, 9);
     await db.close();
   });
 
@@ -267,6 +278,7 @@ void main() {
       'INSERT INTO activities (id, created_at, updated_at, kind, name, status, started_at, utc_offset_minutes, '
       "time_zone_name, distance_m) VALUES ('a1', '$t', '$t', 'run', 'Morning run', 'finished', '$t', 330, 'IST', 5012.5)",
     );
+    _beforeV9(raw);
     raw.execute('PRAGMA user_version = 7');
     raw.close();
 
@@ -274,7 +286,39 @@ void main() {
     final a = await db.select(db.activities).getSingle();
     expect((a.name, a.distanceM, a.usesGps, a.steps, a.distanceSource), ('Morning run', 5012.5, true, null, null));
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data.values.first, 8);
+    expect(v.data.values.first, 9);
+    await db.close();
+  });
+
+  test('v8 to v9 keeps workouts and runs, and adds effort and check-ins', () async {
+    final file = File('${dir.path}/v8.sqlite');
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final fresh = AppDatabase(NativeDatabase(file));
+    await fresh.customSelect('SELECT 1').get();
+    await fresh.close();
+    final raw = sql.sqlite3.open(file.path);
+    // The v8 shape: no effort columns and no check-in table.
+    _beforeV9(raw);
+    const t = '2026-03-02T08:00:00.000Z';
+    raw.execute(
+      'INSERT INTO workout_sessions (id, created_at, updated_at, name, status, started_at, utc_offset_minutes, '
+      "time_zone_name) VALUES ('w1', '$t', '$t', 'Push', 'finished', '$t', 330, 'IST')",
+    );
+    raw.execute(
+      'INSERT INTO activities (id, created_at, updated_at, kind, name, status, started_at, utc_offset_minutes, '
+      "time_zone_name, distance_m) VALUES ('a1', '$t', '$t', 'run', 'Morning run', 'finished', '$t', 330, 'IST', 5012.5)",
+    );
+    raw.execute('PRAGMA user_version = 8');
+    raw.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    final w = await db.select(db.workoutSessions).getSingle();
+    expect((w.name, w.effort), ('Push', null), reason: 'an old workout has no answer, not zero');
+    final a = await db.select(db.activities).getSingle();
+    expect((a.distanceM, a.effort), (5012.5, null));
+    expect(await db.select(db.checkIns).get(), isEmpty);
+    final v = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data.values.first, 9);
     await db.close();
   });
 }

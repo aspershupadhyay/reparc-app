@@ -13,13 +13,19 @@ import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.aggregate.AggregationResult
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 import kotlinx.coroutines.MainScope
@@ -102,6 +108,28 @@ class MainActivity : FlutterFragmentActivity() {
                         arrayOf(Manifest.permission.ACTIVITY_RECOGNITION),
                         ACTIVITY_REQUEST,
                     )
+                    return@setMethodCallHandler
+                }
+                if (call.method == "sleep" || call.method == "heart") {
+                    val fromMs = call.argument<Number>("from")?.toLong()
+                    val toMs = call.argument<Number>("to")?.toLong()
+                    if (fromMs == null || toMs == null || toMs <= fromMs) {
+                        result.error("bad_range", "The end must be after the start.", null)
+                        return@setMethodCallHandler
+                    }
+                    val range = TimeRangeFilter.between(Instant.ofEpochMilli(fromMs), Instant.ofEpochMilli(toMs))
+                    val slice = call.argument<Number>("sliceSec")?.toLong() ?: 60L
+                    scope.launch {
+                        try {
+                            val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                            result.success(
+                                if (call.method == "sleep") readSleep(client, range) else readHeart(client, range, slice),
+                            )
+                        } catch (e: Exception) {
+                            // Only the kind of failure: never health values.
+                            result.error("health", e.javaClass.simpleName, null)
+                        }
+                    }
                     return@setMethodCallHandler
                 }
                 if (call.method != "dailyTotals") {
@@ -188,6 +216,72 @@ class MainActivity : FlutterFragmentActivity() {
 }
 
 private const val ACTIVITY_REQUEST = 4101
+
+/**
+ * Sleep stretches with their stage. A session without stages is one stretch.
+ * Time out of bed and lying awake both count as awake.
+ */
+private suspend fun readSleep(client: HealthConnectClient, range: TimeRangeFilter): List<Map<String, Any>> {
+    val out = ArrayList<Map<String, Any>>()
+    var token: String? = null
+    do {
+        val page = client.readRecords(
+            ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = range, pageToken = token),
+        )
+        for (r in page.records) {
+            val source = r.metadata.dataOrigin.packageName
+            fun add(start: Instant, end: Instant, stage: String) {
+                out.add(
+                    mapOf(
+                        "start" to start.toEpochMilli(),
+                        "end" to end.toEpochMilli(),
+                        "stage" to stage,
+                        "source" to source,
+                    ),
+                )
+            }
+            if (r.stages.isEmpty()) add(r.startTime, r.endTime, "asleep")
+            for (s in r.stages) {
+                add(
+                    s.startTime,
+                    s.endTime,
+                    when (s.stage) {
+                        SleepSessionRecord.STAGE_TYPE_LIGHT -> "light"
+                        SleepSessionRecord.STAGE_TYPE_DEEP -> "deep"
+                        SleepSessionRecord.STAGE_TYPE_REM -> "rem"
+                        SleepSessionRecord.STAGE_TYPE_AWAKE,
+                        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> "awake"
+                        else -> "asleep"
+                    },
+                )
+            }
+        }
+        token = page.pageToken
+    } while (!token.isNullOrEmpty())
+    return out
+}
+
+/** Average heart rate for each slice of time that has a reading. */
+private suspend fun readHeart(
+    client: HealthConnectClient,
+    range: TimeRangeFilter,
+    sliceSec: Long,
+): List<Map<String, Any>> {
+    val rows = client.aggregateGroupByDuration(
+        AggregateGroupByDurationRequest(
+            metrics = setOf(HeartRateRecord.BPM_AVG),
+            timeRangeFilter = range,
+            timeRangeSlicer = Duration.ofSeconds(sliceSec),
+        ),
+    )
+    val out = ArrayList<Map<String, Any>>()
+    for (row in rows) {
+        val bpm = row.result[HeartRateRecord.BPM_AVG] ?: continue
+        out.add(mapOf("at" to row.startTime.toEpochMilli(), "bpm" to bpm))
+    }
+    return out
+}
 
 /** Shares only the update folder with Android's installer. */
 class UpdateFileProvider : FileProvider()

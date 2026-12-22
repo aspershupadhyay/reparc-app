@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -8,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/chalk.dart';
 import '../../core/motion.dart';
 import '../../core/palette.dart';
 import '../../core/theme.dart';
@@ -106,43 +106,28 @@ class _LiveBar extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final p = context.pal;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.s),
-      child: Material(
-        color: p.panel,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: () => context.push('/live/$sessionId'),
-          child: Semantics(
-            button: true,
-            label: paused ? 'Workout paused. Continue workout' : 'Workout in progress. Continue workout',
-            excludeSemantics: true,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.l, Space.s),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(color: p.energy, shape: BoxShape.circle),
-                    child: Icon(paused ? LucideIcons.pause : LucideIcons.dumbbell, color: p.onEnergy, size: 18),
-                  ),
-                  const SizedBox(width: Space.m),
-                  Expanded(
-                    child: Text(
-                      paused ? 'Paused' : 'Training',
-                      style: t.labelLarge?.copyWith(color: p.onPanel),
-                    ),
-                  ),
-                  SessionClock(
-                    sessionId: sessionId,
-                    style: t.titleMedium!.tabular.copyWith(color: p.energy),
-                  ),
-                  const SizedBox(width: Space.s),
-                  Icon(LucideIcons.chevronRight, color: p.onPanelSoft, size: IconSizes.s),
-                ],
+      padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.s),
+      child: Pressable(
+        onTap: () => context.push('/live/$sessionId'),
+        label: paused ? 'Workout paused. Continue workout' : 'Workout in progress. Continue workout',
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(color: p.ink, borderRadius: Radii.large),
+          child: Row(
+            children: [
+              Icon(paused ? LucideIcons.pause : LucideIcons.dumbbell, color: p.inverse, size: 20),
+              const SizedBox(width: Space.m),
+              Expanded(
+                child: Text(paused ? 'Paused' : 'Training', style: t.titleMedium?.copyWith(color: p.inverse)),
               ),
-            ),
+              SessionClock(
+                sessionId: sessionId,
+                style: t.titleMedium!.tabular.copyWith(color: p.inverse),
+              ),
+              const SizedBox(width: Space.s),
+              Icon(LucideIcons.chevronRight, color: p.inverse, size: IconSizes.s),
+            ],
           ),
         ),
       ),
@@ -150,8 +135,9 @@ class _LiveBar extends StatelessWidget {
   }
 }
 
-/// iOS-style tab bar: a thin top line, tinted icon and label for the
-/// selected tab, no pill and no ripple. Labels always show.
+/// Five tabs. The line on top slides to the one that is open, and labels
+/// always show. Plain fill, no blur: a blur under a scrolling page costs
+/// frames on slow phones.
 class _TabBar extends StatelessWidget {
   const _TabBar({required this.index, required this.onSelect});
   final int index;
@@ -159,71 +145,238 @@ class _TabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = motionOf(context, Motion.quick);
     final t = Theme.of(context).textTheme;
     final p = context.pal;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: p.surface.withValues(alpha: p.brightness == Brightness.dark ? 0.85 : 0.92),
-            border: Border(top: BorderSide(color: p.line, width: 0.5)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.bg,
+        border: Border(top: BorderSide(color: p.line, width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: 2.5,
+                child: AnimatedAlign(
+                  duration: motionOf(context, const Duration(milliseconds: 420)),
+                  curve: Motion.glide,
+                  alignment: Alignment(-1 + 2 * index / (_tabs.length - 1), 0),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / _tabs.length,
+                    child: Center(
+                      child: Container(
+                        width: 28,
+                        decoration: BoxDecoration(
+                          color: p.ink,
+                          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
                 child: Row(
                   children: [
                     for (final (i, tab) in _tabs.indexed)
                       Expanded(
-                        child: Semantics(
-                          selected: i == index,
-                          button: true,
+                        child: _TabButton(
+                          tab: tab,
+                          on: i == index,
                           label: '${tab.label}, tab ${i + 1} of ${_tabs.length}',
-                          excludeSemantics: true,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              if (i != index) HapticFeedback.selectionClick();
-                              onSelect(i);
-                            },
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 50),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  TweenAnimationBuilder<Color?>(
-                                    duration: duration,
-                                    tween: ColorTween(end: i == index ? p.brand : p.inkSoft),
-                                    builder: (_, c, _) => Icon(tab.icon, size: 25, color: c),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    tab.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: t.labelSmall?.copyWith(
-                                      fontSize: 11,
-                                      color: i == index ? p.brand : p.inkSoft,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          style: t.labelSmall!,
+                          onTap: () {
+                            if (i != index) HapticFeedback.selectionClick();
+                            onSelect(i);
+                          },
                         ),
                       ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+class _TabButton extends StatefulWidget {
+  const _TabButton({
+    required this.tab,
+    required this.on,
+    required this.label,
+    required this.style,
+    required this.onTap,
+  });
+  final _Tab tab;
+  final bool on;
+  final String label;
+  final TextStyle style;
+  final VoidCallback onTap;
+
+  @override
+  State<_TabButton> createState() => _TabButtonState();
+}
+
+class _TabButtonState extends State<_TabButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final duration = motionOf(context, Motion.standard);
+    return Semantics(
+      selected: widget.on,
+      button: true,
+      label: widget.label,
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapUp: (_) => setState(() => _down = false),
+        onTapCancel: () => setState(() => _down = false),
+        onTap: widget.onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedScale(
+                scale: _down ? 0.86 : 1,
+                duration: duration,
+                curve: Motion.glide,
+                child: TweenAnimationBuilder<Color?>(
+                  duration: duration,
+                  tween: ColorTween(end: widget.on ? p.ink : p.inkSoft),
+                  builder: (_, c, _) => Icon(widget.tab.icon, size: 24, color: c),
+                ),
+              ),
+              const SizedBox(height: 3),
+              AnimatedDefaultTextStyle(
+                duration: duration,
+                style: widget.on
+                    ? widget.style.weight(FontWeight.w600).copyWith(color: p.ink)
+                    : widget.style.copyWith(color: p.inkSoft),
+                child: Text(widget.tab.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The five tabs' pages. A change of tab cross-fades and moves a little the
+/// way the tab bar moves. Tabs that are not open keep their state, but do
+/// not paint, run animations, or take part in focus.
+class TabStage extends StatefulWidget {
+  const TabStage({super.key, required this.index, required this.children});
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<TabStage> createState() => _TabStageState();
+}
+
+class _TabStageState extends State<TabStage> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: Motion.page, value: 1)
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed && _old != null) setState(() => _old = null);
+    });
+  int? _old;
+  int _dir = 1;
+
+  @override
+  void didUpdateWidget(TabStage old) {
+    super.didUpdateWidget(old);
+    if (old.index == widget.index) return;
+    _dir = (widget.index - old.index).sign;
+    if (reduceMotion(context)) {
+      _old = null;
+      _c.value = 1;
+    } else {
+      _old = old.index;
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.pal.bg,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final (i, child) in widget.children.indexed)
+          _Side(
+            // The page that leaves is under the one that arrives.
+            key: ValueKey(i),
+            animation: _c,
+            role: i == widget.index
+                ? _Role.current
+                : i == _old
+                ? _Role.leaving
+                : _Role.hidden,
+            dir: _dir,
+            child: child,
+          ),
+      ],
+    ),
+  );
+}
+
+enum _Role { current, leaving, hidden }
+
+class _Side extends StatelessWidget {
+  const _Side({super.key, required this.animation, required this.role, required this.dir, required this.child});
+  final Animation<double> animation;
+  final _Role role;
+  final int dir;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Offstage(
+    offstage: role == _Role.hidden,
+    child: TickerMode(
+      enabled: role == _Role.current,
+      child: ExcludeFocus(
+        excluding: role != _Role.current,
+        child: IgnorePointer(
+          ignoring: role != _Role.current,
+          child: AnimatedBuilder(
+            animation: animation,
+            child: RepaintBoundary(child: child),
+            builder: (_, child) {
+              final t = animation.value;
+              final (double opacity, double dx) = switch (role) {
+                _Role.current => (Curves.easeOut.transform(t), 34.0 * dir * (1 - Motion.glide.transform(t))),
+                _Role.leaving => ((1 - t * 2.1).clamp(0.0, 1.0), -24.0 * dir * Curves.easeOut.transform(t)),
+                _Role.hidden => (1, 0),
+              };
+              return Opacity(
+                opacity: opacity,
+                child: Transform.translate(offset: Offset(dx, 0), child: child),
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
 }
