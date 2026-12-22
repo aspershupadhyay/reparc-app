@@ -80,8 +80,12 @@ Before the app build, set target devices and numeric limits for startup, set ent
 - Keep packages few and necessary.
 - Do not add animation packages for simple transitions.
 - Do not add a chart package until the chart needs are defined.
+- A part of a page that fails to build shows "This part did not load. Go back and open it again." (`app/lib/core/failsafe.dart`). The rest of the page keeps working.
+- Read weight from `weightBetweenProvider` on every page, so two pages never show different numbers for one day.
 - Upgrade Flutter and packages in a branch.
 - Run migration and platform checks before merging an upgrade.
+
+**Measured on the Linux test host (2026-12-22, debug build, not a phone):** with three years of records (four gym days a week, 10 foods a day), each tab opens in about the same time as with one month. The slow page was a saved workout, 781 ms in its slowest frame; it is 105 ms after the change to one query. These numbers compare one version with another. They do not show the frame rate on a phone.
 
 **To confirm:** Minimum supported iOS and Android versions and all numeric performance limits.
 

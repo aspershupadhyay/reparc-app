@@ -265,7 +265,7 @@ Two curves of our own: **glide** starts fast and lands softly, for all movement.
 |---|---|---|
 | Tab change | The line slides to the tab | Labels stay visible |
 | Open a page | The page slides in. On Android the back swipe shows the page below (predictive back). On iPhone the page follows the swipe | The system's own back gestures work |
-| Open a sheet | The sheet rises and the page behind steps back | A drag down closes it |
+| Open a sheet | The sheet rises and the page behind steps back (`app/lib/core/under_sheet.dart`) | A drag down closes it. The page behind keeps its place in the widget tree, because a screen reader lost the page when it moved |
 | Light, dark, or a new phase in a workout | The new colour spreads from the finger | The clock does not stop |
 | Load or unload a plate | The plate slides on and settles | The dial works at once, without a wait |
 | Change a number | The digits roll | Screen readers hear the value, not each digit |

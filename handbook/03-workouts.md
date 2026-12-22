@@ -112,13 +112,15 @@ Do not require every field. A timed set may not have load or repetitions. Keep z
 
 **Swap** (in a live or saved session): moves for the same target muscle and kind. The same group comes first (4.11), then other equipment, then hand-picked moves. Logged sets stay, and **Undo** puts the old exercise back. An exercise the user made opens the full picker instead.
 
-**History** (`history_view.dart`) lists gym workouts, runs, walks, and rides together, by calendar week, newest first. Each week shows its number of workouts and the kilograms lifted. Each line shows the weekday, the name, and the minutes, or "Not finished". It shows four weeks, then **Show older**.
+**History** (`history_view.dart`) lists gym workouts, runs, walks, and rides together, by calendar week, newest first. Each week shows its number of workouts, the kilograms lifted, and the distance of runs, walks, and rides. Each line shows the weekday, the name, and the minutes (the distance for a run, walk, or ride), or "Not finished". It shows four weeks, then **Show older**.
 
-**A saved workout** (`session_detail_screen.dart`) shows its muscles, its facts, and every set, with "New best" on an exercise that made one (4.7). **Edit** opens the set rows with fields. Total weight is missing, not zero, when no set has a load and reps.
+**A saved workout** (`session_detail_screen.dart`) shows its muscles, its facts, and every set, with "New best" on an exercise that made one (4.7). New bests come from one database query (`newBestsIn`), so a long history does not slow the page.
+
+**Edit sets and note** (`session_editor.dart`) shows each set as one line. A tap opens one sheet with weight, reps, time, set type, and **Done**. Distance, rest, and the note stay folded until the user asks for them. A wrong value is named on its own field, and nothing saves until it is right. An empty field stays missing. Total weight is missing, not zero, when no set has a load and reps.
 
 **How hard was it?** After a workout, the user can rate it from 0 to 10. The rating is optional. Analytics uses it for training load (6.4).
 
-Supersets group exercises. They do not merge set records.
+Supersets are not built. The database has a field for them. When built, a superset groups exercises and does not merge set records.
 
 ## 4.6 Plans and templates
 
@@ -175,7 +177,7 @@ Workout → **Exercises** (`app/lib/features/exercises/exercise_finder.dart`). T
 
 ### Plan builder
 
-Setup (3.15), a goal on Workout → Plan, **New plan**, and Me all use the same generator, `app/lib/domain/roadmap.dart`. The builder asks: goal, experience, days a week, extra work for, and where the user trains. It shows the week before the user taps **Follow this plan**. The plan in use stays in **My plans**. From Me it opens with the current answers filled in.
+Setup (3.15), a goal on Workout → Plan, **New plan**, and Me all use the same generator, `app/lib/domain/roadmap.dart`. The builder asks: goal, experience, days a week, extra work for, and where the user trains. It shows the week before the user taps **Follow this plan**. The plan in use stays in **My plans**. From Me it opens with the current answers filled in. A new plan takes the name of its goal, such as "Look balanced", with "Some experience, with a full gym" under it.
 
 | Goal in the app | Working reps |
 |---|---|
