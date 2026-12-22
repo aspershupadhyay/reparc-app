@@ -34,7 +34,8 @@ void main() {
     steps = FakeStepSensor();
     clock = FakeClock(DateTime(2026, 3, 2, 6, 30));
   });
-  tearDown(() => db.close());
+  // A failed test leaves its page open, which would keep the database busy.
+  tearDown(() => Future.any([db.close(), Future<void>.delayed(const Duration(seconds: 1))]));
 
   Future<void> pumpApp(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1170, 4000);
@@ -89,22 +90,29 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('1.00'), findsOneWidget);
-    expect(find.text('AVG PACE'), findsOneWidget);
-    expect(find.text('4:10'), findsNWidgets(2), reason: 'Pace now and average pace');
+    expect(find.text('Average /km'), findsOneWidget);
+    expect(find.text('4:10'), findsNWidgets(3), reason: 'Time, pace now, and average pace');
     expect(find.text('GPS ready'), findsOneWidget);
 
     await tester.tap(find.text('Pause'));
     await tester.pumpAndSettle();
     expect(gps.on, isFalse);
-    expect(find.text('Resume'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Paused'), findsOneWidget);
 
     await tester.tap(find.text('Finish'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Finish and save'));
+    expect(find.text('1.00 km in 4:10'), findsOneWidget);
+    await tester.tap(find.text('Save run'));
     await tester.pumpAndSettle();
     expect(find.text('Splits'), findsNothing, reason: 'One kilometre has no split list');
-    expect(find.textContaining('1.00', findRichText: true), findsOneWidget);
-    expect(find.textContaining('4:10', findRichText: true), findsNWidgets(3), reason: 'Avg pace, moving time, elapsed');
+    expect(
+      find.bySemanticsLabel(RegExp('Distance: 1.00 km.Moving time: 4:10.Pace: 4:10 /km', dotAll: true)),
+      findsOneWidget,
+    );
+    expect(find.text('Best efforts'), findsNothing, reason: 'It would repeat the run itself');
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -1500));
+    await tester.pumpAndSettle();
     expect(find.textContaining('stays on this phone'), findsOneWidget);
 
     await tester.pageBack();
@@ -136,7 +144,7 @@ void main() {
     await tester.tap(find.text('Record with steps'));
     await tester.pumpAndSettle();
     expect(gps.starts, 0, reason: 'GPS stays off');
-    expect(find.text('Steps only · no GPS'), findsOneWidget);
+    expect(find.text('Steps only, no GPS'), findsOneWidget);
 
     // 1000 steps of 1.02 m (a running step for the default 170 cm).
     steps.controller
@@ -151,7 +159,7 @@ void main() {
 
     await tester.tap(find.text('Finish'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Finish and save'));
+    await tester.tap(find.text('Save run'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Estimated from 1,000 steps'), findsOneWidget);
     final a = await tester.runAsync(() => db.select(db.activities).getSingle());

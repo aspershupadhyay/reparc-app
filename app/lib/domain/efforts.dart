@@ -1,5 +1,5 @@
-/// Best efforts inside a run, walk, or ride, and what they suggest for other
-/// distances.
+/// Best efforts inside a run, walk, or ride, what they suggest for other
+/// distances, and an estimate of the energy used.
 library;
 
 import 'dart:math' as math;
@@ -77,4 +77,74 @@ Duration? predictTime(BestEffort from, double target) {
   if (from.time < const Duration(seconds: 210) || target > 21098 || target < from.metres) return null;
   if (target / from.metres > 4.3) return null;
   return Duration(milliseconds: (from.time.inMilliseconds * math.pow(target / from.metres, 1.06)).round());
+}
+
+/// Times for longer distances, from the longest effort that [predictTime]
+/// can use. Null when there is none, or nothing longer is in its range.
+({BestEffort from, List<(double metres, Duration time)> times})? raceTimes(List<BestEffort> efforts) {
+  BestEffort? from;
+  for (final e in efforts) {
+    if (e.time >= const Duration(seconds: 210) && (from == null || e.metres > from.metres)) from = e;
+  }
+  if (from == null) return null;
+  final times = [
+    for (final d in effortDistances)
+      if (d > from.metres)
+        if (predictTime(from, d) case final t?) (d, t),
+  ];
+  return times.isEmpty ? null : (from: from, times: times);
+}
+
+/// Energy cost on level ground by speed, from the 2024 Compendium of
+/// Physical Activities: (from mph, METs). Each value holds up to the next
+/// speed. The first codes are 12026, 17151, and 01018.
+const _mets = {
+  ActivityKind.run: [
+    (2.6, 3.3),
+    (4.0, 6.5),
+    (4.3, 7.8),
+    (5.0, 8.5),
+    (5.5, 9.0),
+    (6.0, 9.3),
+    (6.7, 10.5),
+    (7.0, 11.0),
+    (7.5, 11.8),
+    (8.0, 12.0),
+    (8.6, 12.5),
+    (9.0, 13.0),
+    (9.3, 14.8),
+    (11.0, 16.8),
+    (12.0, 18.5),
+    (13.0, 19.8),
+    (14.0, 23.0),
+  ],
+  ActivityKind.walk: [
+    (1.0, 2.3),
+    (2.0, 2.8),
+    (2.5, 3.0),
+    (2.8, 3.8),
+    (3.5, 4.8),
+    (4.0, 5.5),
+    (4.5, 7.0),
+    (5.0, 8.5),
+  ],
+  ActivityKind.ride: [(5.5, 3.5), (9.4, 5.8), (10.0, 6.8), (12.0, 8.0), (14.0, 10.0), (16.0, 12.0), (20.0, 16.8)],
+};
+
+/// Energy in kcal, rest included: METs × weight × hours of moving time.
+///
+/// Null without a weight, under 5 minutes, or at a speed the table does not
+/// list. Hills, wind, and drafting are not in it.
+double? activityEnergy(ActivityKind kind, {required double metres, required Duration moving, double? weightKg}) {
+  if (weightKg == null || weightKg < 25 || weightKg > 300) return null;
+  if (moving < const Duration(minutes: 5) || metres <= 0) return null;
+  final hours = moving.inMilliseconds / Duration.millisecondsPerHour;
+  final mph = metres / 1609.344 / hours;
+  // Over 5.5 mph a walk is a run, and over 15 mph a run is a ride.
+  if (kind == ActivityKind.walk && mph > 5.5 || kind == ActivityKind.run && mph > 15) return null;
+  double? met;
+  for (final (from, v) in _mets[kind]!) {
+    if (mph >= from) met = v;
+  }
+  return met == null ? null : met * weightKg * hours;
 }
