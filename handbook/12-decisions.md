@@ -2,7 +2,7 @@
 title: Decision record
 status: active-plan
 owner: maintainers
-updated: 2026-10-09
+updated: 2026-12-22
 ---
 
 # Decision record
@@ -24,7 +24,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-002: One visual system
 
-**Status:** Proposed.  
+**Status:** Superseded in part. The rule "one theme" stays. D-040 replaces the font and the palette.  
 **Date:** 2026-10-05.
 
 **Choice:** Use both supplied images as layout references. Use one theme, Manrope, and reviewed Lucide icons.
@@ -197,7 +197,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-015: Light and dark themes, no purple
 
-**Status:** Accepted by the user.
+**Status:** Superseded in part by D-023, then by D-040. Light and dark modes and "no purple" stay.
 **Date:** 2026-10-05.
 
 **Choice:** Replace the lavender accent. Ship light and dark modes with one token set. Follow the meal reference closely for the Meal tab.
@@ -208,7 +208,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-016: Built-in coached exercise catalog with a body model
 
-**Status:** Accepted by the user.
+**Status:** Accepted by the user. The coaching text stays. The animated drawn body model is removed (D-040, 2026-12-22).
 **Date:** 2026-10-05.
 
 **Choice:** Ship a built-in catalog grouped by body area. Each exercise has original coaching text (setup, steps, breathing, cues, mistakes, easier and harder options, dose, tempo) and an animated 3D body model with muscle highlights and joint-angle labels.
@@ -258,7 +258,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-020: Health data types and write-back
 
-**Status:** Accepted by the user.
+**Status:** Accepted by the user. D-041 adds read types and changes when the app asks. The page is now **Me → Health**.
 **Date:** 2026-10-06.
 
 **Choice:** Use the `health` package (13.3.2) for HealthKit and Health Connect. Each data type is a separate switch in **Me → Health apps**, explained before the system sheet opens: read steps, active energy, and body weight; write finished workouts and eaten meals. Health values are read when needed and not copied into the database. Writes happen once per record (`health_writes`), only for records saved after the switch was turned on. Heart rate, sleep, location, and clinical records are not requested. Android minimum is API 26.
@@ -296,7 +296,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-023: iOS-native look on iPhone and Android
 
-**Status:** Accepted by the user.
+**Status:** Superseded by D-040 (2026-12-22), except the update of 2026-11-09 about Android system behaviour, which stays.
 **Date:** 2026-10-06.
 
 **Choice:** Make the app look and feel like a native iPhone app on both platforms. Use iOS system colours (grouped grey background, white cards, black in dark mode, system green, blue, orange, and red), a teal tint, and lime for training energy. Use SF Pro on iPhone and Inter on Android (Inter is an open font with the same proportions). Use an iOS tab bar, iOS segmented controls, iOS switches, iOS alerts for confirmations, swipe-back page transitions, bounce scrolling, and no ripple effects.
@@ -311,7 +311,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-024: Browse exercises by body area, then muscle
 
-**Status:** Accepted by the user.
+**Status:** Accepted by the user. D-040 changes the screen: the 3D body, one row of body areas, and one list (handbook 4.10). The drawn icons are no longer on screen.
 **Date:** 2026-10-06.
 
 **Choice:** Workout → Exercises shows seven body areas. Each area splits into muscles (for example, Arms → Biceps, Triceps, Forearms). Each muscle shows a short "Start here" list of hand-picked moves that cover different equipment, then the rest. Stretches and power moves are in their own tabs. Each area and muscle has a drawn body icon that colours only that part.
@@ -320,7 +320,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-025: Training roadmaps
 
-**Status:** Accepted by the user.
+**Status:** Accepted by the user. The goals have new names and the builder has extra work (handbook 4.11, 2026-12-22).
 **Date:** 2026-10-06.
 
 **Choice:** Offer five roadmaps (Aesthetic, Bodybuilding, Strength, Calisthenics, Lean & fit) at three levels, for 2–6 days a week, in a full gym, with dumbbells, or at home. Every day starts with a warm-up and ramp-up sets. The user owns the plan and can change any day, exercise, set, rep, rest, or reps-in-reserve value, and hide warm-up, cool-down, or tips.
@@ -372,7 +372,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 **Status:** Accepted by the user 2026-10-08. Built.
 **Date:** 2026-10-06.
 
-**Choice:** Merge workout plans (`workout_templates`) into roadmaps (`programs`). A plan has 1–7 days. The user follows one plan; any day of any plan can start at any time. Schema v5 copies old plans and keeps the old tables for one release. See [section 4.12](03-workouts.md#412-proposed-one-plan-for-roadmaps-and-plans).
+**Choice:** Merge workout plans (`workout_templates`) into roadmaps (`programs`). A plan has 1–7 days. The user follows one plan; any day of any plan can start at any time. Schema v5 copies old plans and keeps the old tables for one release. See [section 4.12](03-workouts.md#412-one-plan-for-roadmaps-and-plans).
 
 **Why:** Two planning systems confused users. AI suggestions and AI imports landed in different places.
 
@@ -399,7 +399,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-032: Visual hierarchy rules
 
-**Status:** Accepted by the user (owner request, 2026-10-09). Built.
+**Status:** Superseded in part by D-040 (2026-12-22). Still in force: one focal point, one selector style, less text at once, sentence case. Replaced: the colour roles, the hero card, and the small grey capitals.
 **Date:** 2026-10-09.
 
 **Choice:** After a visual hierarchy review of every tab on a real phone (against a 14-rule design checklist), the owner asked for all fixes in one change. The app now follows these rules (handbook 3.8, "Hierarchy rules"):
@@ -416,7 +416,7 @@ Keep major choices here. Update the related chapter when a decision changes.
 
 ## D-033: Realistic body map mesh from MakeHuman (CC0)
 
-**Status:** Accepted by the user (owner request, 2026-10-10). Built.
+**Status:** Accepted by the user (owner request, 2026-10-10). The MakeHuman CC0 source stays. The single muscular figure is replaced by a male and a female body (update below).
 **Date:** 2026-10-10.
 
 **Context:** The body map in v0.4.6 was a mannequin built in code from smooth tubes. The owner asked for a "fitness-app realistic" body with no compromise on body quality. They chose a CC0 MakeHuman body over a CC BY-SA anatomy model, and over photo-real game quality, which is too heavy for a phone.
@@ -437,9 +437,11 @@ The renders from `app/tool/body/render_body_test.dart` were checked from the fro
 
 **To confirm:** Frame time and look on a real phone, TalkBack, and large text.
 
+**Update (2026-12-22, D-040):** The app now ships two clay-grey bodies, male and female, in one file, `app/assets/body/bodies.bin`. Both come from MakeHuman's CC0 data and share one mesh, so one map of 22 muscles fits both and one body can blend into the other. `body.bin` is no longer in the app. The evidence above is for the old mesh; it is not proof for the new one. The script that makes the new file is handbook/reviews/2026-12-22-chalk-prototype/build_bodies.py. Its move to `app/tool/body/bodies.py` is in progress.
+
 ## D-034: RepArc name, Load Arc mark, and the calm opening
 
-**Status:** Accepted by the user (owner request, 2026-10-10). In the code; not released yet.
+**Status:** Accepted by the user (owner request, 2026-10-10). Built. The app's own text is Inter on every phone (D-040); the logo and its lime do not change.
 **Date:** 2026-10-10.
 
 **Context:** The owner felt the joint "R" mark (D-028) did not say what the app is or what its name means. They reviewed ten logo concepts and several rounds in Figma (file "Reparc logo: Rep Signal", pages "RepArc v3" and "RepArc opening (2.5 s)"). They rejected a ring-and-arrow mark because it reads as the ♂ symbol.
@@ -448,7 +450,7 @@ The renders from `app/tool/body/render_body_test.dart` were checked from the fro
 
 - **Name:** the app's name is written **RepArc** everywhere users see it: the launcher label, the iPhone name, and the on-screen text. Code names, file formats (`reparc-export`), the package ID, and stored values do not change.
 - **Mark (Load Arc):** one bar runs through four round plates (capsules) and rises in a flat-topped curve in the middle, like a loaded bar at lockout. The curve is the "arc" in RepArc. The geometry sits on a 128 grid with an 11-unit bar (`MarkGeometry` in `lib/core/brand.dart`). A simpler mark (one plate a side, heavier bar) is drawn in Figma for 24–32 px; the app icons use the full mark.
-- **Wordmark:** Unbounded SemiBold (SIL Open Font License), hand-kerned at p–A and r–c, outlined in Figma, and drawn from its shapes (`lib/core/brand_wordmark.dart`, made by `tool/brand/svg_to_dart.py`). The app does not ship the font. The app's own text stays Inter or SF Pro (D-023). SF Pro is not used for the logo, because its licence covers interfaces on Apple devices only.
+- **Wordmark:** Unbounded SemiBold (SIL Open Font License), hand-kerned at p–A and r–c, outlined in Figma, and drawn from its shapes (`lib/core/brand_wordmark.dart`, made by `tool/brand/svg_to_dart.py`). The app does not ship the font. The app's own text is Inter (D-040). SF Pro is not used for the logo, because its licence covers interfaces on Apple devices only.
 - **Colours:** lime mark on the training panel (#1A2010) for the app icon. Ink on light (#F2F2F7) and lime on dark (#0B0C0A) for the splash and opening.
 - **Opening:** the bar loads like a lift. The small plate, then the big plate slide on from the left. One bubble forms and flows through the bar like water through a pipe, filling it. The big plate, then the small plate slide on from the right as the bubble settles. RepArc fades in, starting during the last plate. The timings are:
   - first start: 2.5 s to the finished logo, then a short hold and a fade (about 3.1 s in all);
@@ -529,6 +531,8 @@ This is one app, not a separate dev variant. See 17.10.
 
 **Update (2026-11-08, owner report "run, walk and ride just finding GPS", and "make it work without map"):** Schema v8. Runs and walks count steps with the phone's step sensor next to GPS. When GPS measured less than half of what the steps suggest (indoors, a treadmill, no fix), the distance comes from steps × step length (0.415 × height walking, 0.6 × height running; 170 cm without a height) and is marked as an estimate. With location refused, off, or approximate only, a run or walk can start **with steps** (no GPS, no route, no map). Rides still need precise GPS. The app now checks for approximate location and asks for precise once; the recording screen shows the fix accuracy against the limit and how long it has searched. **To confirm:** step length against measured routes on real phones; the cause of the owner's "finding GPS" report on the phone.
 
+**Update (2026-12-22, with the Chalk look, D-040):** Run, Walk, and Ride are now under **Also here** on Workout → Plan. The route is drawn as an ink line on the page. In a build with a MapTiler key, map images load only after the user taps **Show map**, on each page. Runs, walks, and rides now count in Analytics (handbook 4.14 and Section 6).
+
 ## D-038: Rigged 3D exercise demos in three.js
 
 **Status:** Proposed (2026-10-12). Not accepted. If accepted, it replaces D-033's rule "no WebView, no three.js" for this one screen.
@@ -546,3 +550,89 @@ This is one app, not a separate dev variant. See 17.10.
 
 **To confirm:** owner acceptance; frame time and memory on a mid-range Android phone; a review of each move by a qualified coach.
 
+## D-039: Loaded bar and dials in the live workout
+
+**Status:** Accepted by the user (2026-12-22, with the Chalk prototype). Built. Not tested on a real phone.
+**Date:** 2026-12-22.
+
+**Context:** The live workout was a list of cards with number fields and a ring clock on a panel. The owner asked for the best possible gym section without clutter, tried a working prototype, and said to build it.
+
+**Choice:**
+
+- The screen shows a bar with the real plates on it. The clock is in the middle of the bar. A dial for weight and a dial for repetitions replace the number fields. A tap on the middle of a dial still lets the user type.
+- The app works out the plates for each side, from the bar and the plates the user says the gym has.
+- The page is black while the user lifts and lighter while the user rests.
+- The guided timers, the voice, and the lock-screen alerts (D-031) do not change.
+
+See handbook 4.15.
+
+**Replaces:** The ring clock header, the set rows with fields, and the exercise cards in the live workout. Editing a saved workout still uses set rows.
+
+**To confirm:** One-handed use, TalkBack, VoiceOver, large text, and frame rate on a real phone.
+
+## D-040: The Chalk look
+
+**Status:** Accepted by the user (2026-12-22: "I loved your chalk one so we'll keep that"; then, for the whole prototype, "yes go ahead make it"). Built. Not tested on a real phone.
+**Date:** 2026-12-22.
+
+**Context:** The app used lime, teal, dark green, and four category colours. The owner asked for a look without clutter that does not look machine-made. Four palettes were shown in a prototype. The working model is in [the Chalk prototype](reviews/2026-12-22-chalk-prototype/README.md).
+
+**Owner instruction (2026-12-22, after a first look at the build):** Make the app exactly like the prototype: the same font, sizes, and spacing.
+
+**Choice:**
+
+- **Colour:** black, white, and steel. Strong colour comes only from real things: gym plates, food, and a status (success, warning, error). The main button is ink on light and white on dark.
+- **Font:** Inter on every phone, bundled, with one type scale.
+- **Layout:** plain lines and space, not cards in cards. One large number or picture for each page. No coloured icon circles, no small grey capitals.
+- **Both modes:** light, dark, and Auto.
+- **Motion:** one motion system. Plates slide and settle, numbers roll, and a colour change spreads from the finger.
+- **Logo:** no change. The mark and its lime stay in the app icon, the splash, and the opening (D-034).
+- **Kept from D-023:** the Material dialog and predictive back on Android, the iOS alert and swipe back on iPhone, no ripples.
+
+See handbook 3.7 to 3.11 and 3.16.
+
+**Supersedes:** D-023 (look and font), the palette in D-015, the colour roles in D-032, and the drawn body model in D-016.
+
+**Reason:** Lime on white is about 1.3:1, so light mode needed two more colours. With fewer colours, the weight on the bar is the first thing the user sees.
+
+**To confirm:** A review on real phones, large text, TalkBack, VoiceOver, and frame rate.
+
+## D-041: Sleep and heart data, with one access page after setup
+
+**Status:** Accepted by the user (owner request, 2026-12-22). Built. Not tested on a real phone; the Android native code was not compiled in the session that wrote it.
+**Date:** 2026-12-22.
+
+**Context:** The owner asked for analytics that follow "all the data that a person can need", and for permissions that do not clutter the setup: ask after the setup steps are done. Handbook 9.3 kept sleep and heart data out until a separate decision. This is that decision.
+
+**Choice:**
+
+- **New read types:** sleep, heart rate, resting heart rate, and heart rate variability. Steps, distance, active energy, and body weight stay.
+- **One access page:** after the last setup question, one page asks "What may RepArc use?". It has at most two rows: health data, and alerts when a rest ends. Nothing opens until the user taps a row. **Continue** always works. The page does not show when there is nothing to ask.
+- **Reading only:** the access page asks for read types. Writing workouts and meals is a separate choice in Me → Health.
+- **On demand:** the app reads values when a page needs them and keeps them in memory for some minutes. It does not copy them to the database, a backup, or an export.
+- **Never to AI:** AI tools can get steps, distance, active energy, and body weight if the user shares health data. They can never get sleep or heart data (`aiReadable` in `app/lib/health/health_service.dart`).
+
+See handbook 3.15 and Section 9.
+
+**Supersedes:** "Heart rate and sleep are not requested" in D-020, and "do not ask for health access during general onboarding" in Section 9.
+
+**To confirm:** The Google Play health declaration for the four new permissions, the App Store answers, and all of it on real phones and watches.
+
+## D-042: No invented numbers in analytics and first weights
+
+**Status:** Accepted by the user (owner request, 2026-12-22: research-based, no made-up calculation). The list of rules below is the developer's choice under that request. Built.
+**Date:** 2026-12-22.
+
+**Choice:**
+
+- **No readiness score.** The app does not show a score from 0 to 100, because no study gives a formula for one. It shows a sentence of advice and the signals behind it.
+- **No first weight from body weight.** The old first-weight ratios had no source. The first time on an exercise, the app says to start with the empty bar, or light, and to add weight until two or three more repetitions would be hard.
+- **No injury claim and no acute to chronic ratio.** Researchers have shown the ratio is unreliable.
+- **No guess in a gap.** Missing data stays missing. A result shows only when it has enough days, and the page says what it still needs.
+- **Every method is open.** Each number has a page with how it is worked out, its limits, and links to the studies (`app/lib/domain/methods.dart`). A rule that is RepArc's own choice says so.
+
+See handbook 6.4.
+
+**Supersedes:** The "First time" part of the weight calculator in handbook 4.11.
+
+**To confirm:** Review by a qualified coach and a health professional before public release.

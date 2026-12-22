@@ -1,34 +1,63 @@
 ---
 title: Product and data diagrams
-status: proposed
+status: active
 owner: product-and-engineering
-updated: 2026-10-05
+updated: 2026-12-22
 ---
 
 # Product and data diagrams
 
-These diagrams describe planned behavior. They do not show implemented code. Keep them aligned with the source chapters.
+Diagrams 1, 1a, 2 to 2d, and 4 show what the app does now. Diagram 3 shows sync, and diagram 6 shows store delivery; these parts are planned. Keep them aligned with the source chapters.
 
 ## 1. Main navigation
 
 ```mermaid
 flowchart TD
-    App[Open app] --> Home[Home tab]
-    App --> Workout[Workout tab]
-    App --> Meal[Meal tab]
-    App --> Analytics[Analytics tab]
-    App --> Me[Me tab]
-    Workout --> Library[Exercise library]
-    Workout --> Plans[Workout plans]
-    Workout --> History[Workout history]
-    Workout --> Active[Live workout logging]
-    Active --> Pause[Pause or continue]
-    Active --> Finish[Finish and review]
-    Meal --> Add[Plan or log meal]
-    Add --> SaveMeal[Save meal]
-    Analytics --> Sources[Open source records]
-    Me --> AI[AI and MCP connections]
-    Me --> Controls[Privacy and data controls]
+    App[Open app] --> First{Setup done, or records exist?}
+    First -->|No| Setup[Setup, diagram 1a]
+    First -->|Yes| Home
+    Setup --> Home[Home: week, next workout, today]
+    App --> Workout[Workout]
+    App --> Meal[Meal]
+    App --> Analytics[Analytics]
+    App --> Me[Me]
+    Home -->|Start workout| Active[Live workout]
+    Workout --> Plan[Plan: next workout and week]
+    Workout --> Exercises[Exercises: body, search, list]
+    Workout --> History[History: gym, runs, walks, rides]
+    Plan --> Active
+    Plan --> Also[Run, Walk, Ride, Plate calculator, My plans]
+    Exercises --> Page[Exercise page]
+    Active --> Done[End page, saved]
+    Meal --> Add[Add food or plan the day]
+    Analytics --> Views[Today, Training, Heart, Sleep, Food, Body]
+    Views --> Metric[One metric, every day]
+    Views --> How[How each number works]
+    Views --> Sources[The records behind it]
+    Me --> Health[Health]
+    Me --> AI[AI connections]
+    Me --> Controls[Backup, export, delete, privacy]
+```
+
+## 1a. Setup and the access page (handbook 3.15)
+
+Nothing asks for a permission before the plan is saved. No system question opens without a tap on its row.
+
+```mermaid
+flowchart TD
+    W[Welcome] -->|Skip for now| Home[Home]
+    W -->|Load the first plate| Q[Seven questions, one plate for each]
+    Q -->|Build my plan| Save[(One database transaction)]
+    Save -->|Fails| Q
+    Save -->|Saved| Need{Anything this phone can still allow?}
+    Need -->|No| Ready[Your plan is ready]
+    Need -->|Yes| Access[What may RepArc use?]
+    Access -->|Tap on Sleep, heart and steps| H[System sheet: read types only]
+    Access -->|Tap on Alerts when a rest ends| N[System question: notifications]
+    H -->|Allowed or refused| Access
+    N -->|Allowed or refused| Access
+    Access -->|Continue, always possible| Ready
+    Ready -->|Go to Home| Home
 ```
 
 ## 2. Workout session states
@@ -52,7 +81,7 @@ stateDiagram-v2
 
 ## 2a. Guided workout flow (handbook 4.13)
 
-With both **Run on its own** switches on (the default), no tap is needed after **Start workout**. Every time comes from Me → Workout guide.
+With both **Run on its own** switches on (the default), no tap is needed after the first **Start**. Every time comes from Me → Times and voice.
 
 ```mermaid
 flowchart LR
@@ -68,7 +97,25 @@ flowchart LR
     Next --> Done([Every set done: user finishes and saves])
 ```
 
-## 2b. GPS activity states (handbook 4.14)
+## 2b. The live workout screen (handbook 4.15)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Ready: Start workout
+    Ready --> Lifting: Start set (black screen)
+    Lifting --> Resting: Set done, or the set time ends (lighter screen)
+    Resting --> Lifting: Start next set, or the rest ends
+    Lifting --> Finished: Last set done
+    Resting --> Finished: Finish early, confirmed
+    Finished --> [*]: Saved, then Back to Home
+    Ready --> [*]: Leave with no done set, nothing saved
+    note right of Resting
+        The dials show the next weight and reps.
+        A set that ended on its timer asks for reps here.
+    end note
+```
+
+## 2c. GPS activity states (handbook 4.14)
 
 GPS is on only while recording. Each resume starts a new segment, so no distance is counted across a pause.
 
@@ -92,7 +139,24 @@ flowchart LR
     Track --> Screen[Recording screen and activity page]
     DB -->|Finish| Summary[(activities summary)]
     Summary -->|Write Workouts on| Health[Health Connect or Apple Health: workout of that kind]
-    Tiles[MapTiler tiles, only with a key] -.->|map images| Screen
+    Tiles[MapTiler images, only with a key and after Show map] -.-> Screen
+```
+
+## 2d. Readiness and health data (handbook 6.4 and Section 9)
+
+Health values are read when a page needs them. They are never saved, and sleep and heart data never go to an AI tool.
+
+```mermaid
+flowchart LR
+    Store[Apple Health or Health Connect] -->|only allowed types, when needed| Memory[Memory, some minutes]
+    Memory --> Signals
+    Check[Morning check-in] --> DB[(Phone database)]
+    Rated[Workouts and activities with a rating] --> DB
+    DB --> Signals[Up to 5 signals, each against the user's own normal]
+    Signals --> Rule{Unwell? Low signals?}
+    Rule --> Advice[One sentence of advice, no score]
+    Advice --> Today[Analytics, Today]
+    Memory -.->|steps, distance, active energy, weight, only if shared| AI[AI tools]
 ```
 
 ## 3. Local-first record flow
@@ -164,7 +228,7 @@ flowchart LR
     Review -->|Decline| Drop[Nothing saved]
 ```
 
-The AI app receives the answers it asks for. The app explains this before the user connects. Removing an app in Reparc stops its later requests at once. The gateway keeps no records.
+The AI app receives the answers it asks for. The app explains this before the user connects. Removing an app in Reparc stops its later requests at once. The gateway stores no records of the user. It keeps a log of the last 50 requests for up to 7 days, without arguments or answers (10.3).
 
 ## 5. Product lifecycle
 
@@ -214,6 +278,6 @@ Do not send notices for a branch push or an unpublished store build. Do not inst
 - **Purpose:** Give humans and AI agents a shared view of major flows.
 - **Source:** Follow the detailed rules in the linked feature chapters.
 - **Rule:** Update a diagram when its source flow changes.
-- **Rule:** Do not treat a diagram as evidence that code exists.
+- **Rule:** Do not treat a diagram as evidence that code exists. Check the source chapter.
 - **Rule:** Update releases follow the store flow in [Production readiness and app updates](16-production-and-app-updates.md).
 - **Rule:** Keep local records available when remote services fail.

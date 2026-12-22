@@ -2,7 +2,7 @@
 title: Open-source license, testing, release, and support
 status: proposed
 owner: maintainers
-updated: 2026-10-05
+updated: 2026-12-22
 ---
 
 # Section 12: Open-source license, testing, release, and support
@@ -65,7 +65,11 @@ Test these behaviors:
 - Workout create, edit, delete, pause, finish, and restart recovery.
 - Set units, missing values, and personal-record rules.
 - Meal amount, source, units, and history.
-- Analytics calculations and missing data.
+- Analytics calculations, missing data, and thin data.
+- Plate maths, first values of a set, and what the main button saves.
+- Setup: every answer, a skipped answer, a user under 18, and a failed save.
+- The access page: allowed, refused, partly allowed, and nothing to ask.
+- Sleep and heart data: never in the database, a backup, an export, or an AI answer.
 - Offline save and app restart.
 - Database migration from each supported version.
 - Export and deletion.
@@ -74,6 +78,26 @@ Test these behaviors:
 - MCP scope, user isolation, expiry, and revocation if MCP exists.
 - Screen reader, text scaling, reduced motion, and keyboard behavior where applicable.
 - Release size, startup, and set-entry response on real devices.
+
+### Test files
+
+Run all tests with `flutter test` in `app/`. The main files for each area:
+
+| Area | Files in `app/test/` |
+|---|---|
+| Look and words | `design_rules`, `palette`, `typography`, `every_screen` |
+| Setup | `setup` |
+| Workout | `live_workout`, `guide`, `set_hints`, `plates`, `workout_repository`, `roadmap`, `program_repository`, `streak`, `record_moment` |
+| Exercises | `catalog`, `library`, `body_map`, `body_library` |
+| Runs, walks, rides | `track`, `recorder`, `activity_repository`, `activity_flow`, `activity_screens` |
+| Meal | `dish`, `food_art`, `food_choice`, `meal_flow`, `meal_plan`, `meal_copy`, `nutrition`, `targets_strength` |
+| Analytics | `engine`, `insights`, `analytics`, `records_sql` |
+| Health | `health_sync`, `health_screens`, `live_steps` |
+| Me, data, and privacy | `me_screens`, `data_controls`, `backup`, `migration`, `privacy` |
+| AI | `ai_tools`, `ai_transport`, `ai_widgets`, `mcp` |
+| Updates | `update_check`, `apk_installer` |
+
+Each name ends in `_test.dart`.
 
 Do not call a test passed if it did not run. Record device, operating-system version, app build, and result for platform tests.
 
