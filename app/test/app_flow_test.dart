@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
 import 'package:reparc/core/clock.dart';
+import 'package:reparc/core/format.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/models.dart';
 import 'package:reparc/data/providers.dart';
@@ -62,7 +63,8 @@ void main() {
     expect(find.text('FREE WORKOUT'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Meal, tab 3 of 5'));
     await tester.pumpAndSettle();
-    expect(find.text('Nothing logged'), findsOneWidget, reason: 'An empty day is one line, not rows of dashes');
+    expect(find.text('Your plate is empty'), findsOneWidget);
+    expect(find.text(missingText), findsNothing, reason: 'An empty day is not rows of dashes');
     await tester.tap(find.bySemanticsLabel('Analytics, tab 4 of 5'));
     await tester.pumpAndSettle();
     expect(find.text('Not enough to say yet'), findsOneWidget, reason: 'No verdict without data');
@@ -361,12 +363,14 @@ void main() {
 
   testWidgets('log a meal; missing values stay missing', (tester) async {
     await pumpApp(tester, at: '/meal');
-    // Food is added from a meal in the timeline; there is no floating button.
-    expect(find.text('Add food'), findsNothing);
+    // One button adds food, and an empty meal in the list does the same.
+    expect(find.text('Add food'), findsOneWidget);
+    await bring(tester, find.text('Breakfast'));
     await tester.tap(find.text('Breakfast'));
     await tester.pumpAndSettle();
+    expect(find.text('Add to breakfast'), findsOneWidget);
     // Search comes first; the manual form opens on request.
-    await tester.tap(find.text('Can\'t find it? Enter it yourself'));
+    await tester.tap(find.byTooltip('Enter a food yourself'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Food name'), 'Oats');
     await tester.enterText(find.widgetWithText(TextField, 'Serving size'), '40');
@@ -391,8 +395,14 @@ void main() {
     expect(e.amount, 2);
     expect(e.amountUnit, 'serving');
     expect(e.proteinG, isNull);
+    expect(e.slotId, 'slot-breakfast');
+    // The meal's line on the page, then the food in its sheet.
     expect(find.text('Oats'), findsOneWidget);
-    expect(find.text('300 kcal'), findsWidgets);
+    expect(find.text('300'), findsWidgets);
+    await bring(tester, find.text('Breakfast'));
+    await tester.tap(find.text('Breakfast'));
+    await tester.pumpAndSettle();
+    expect(find.text('300 kcal'), findsOneWidget);
     await unmount(tester);
   });
 

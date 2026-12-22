@@ -17,12 +17,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
 import 'package:reparc/core/clock.dart';
+import 'package:reparc/core/chalk.dart';
 import 'package:reparc/data/providers.dart';
 import 'package:reparc/data/settings_repository.dart';
 import 'package:reparc/domain/findings.dart';
+import 'package:reparc/domain/meal_plan.dart';
 import 'package:reparc/features/analytics/analytics_screen.dart';
 import 'package:reparc/features/exercises/body3d/clay_model.dart';
 import 'package:reparc/features/exercises/library/library.dart';
+import 'package:reparc/features/meal/food_art.dart';
 import 'package:reparc/health/health_service.dart';
 import 'package:reparc/health/live_steps.dart';
 import 'package:reparc/updates/update_controller.dart';
@@ -49,10 +52,25 @@ const _sizes = {
   'wide': (Size(900, 1100), 1.2, 24.0, 0.0, 1.0),
 };
 
+/// Shots of a sheet: what to tap on Meal, one after the other.
+final _taps = <String, List<Finder>>{
+  'foods': [find.text('Add food')],
+  'portion': [find.text('Add food'), find.byType(FoodPicture).first],
+  'one-meal': [find.text('Lunch')],
+  'food-form': [find.text('Add food'), find.byTooltip('Enter a food yourself')],
+  'plan-food': [
+    find.text('Clear the plan'),
+    find.byWidgetPredicate((w) => w is QuietButton && w.label.startsWith('Plan the')),
+  ],
+  'meal-times': [find.byTooltip('More'), find.text('Meal times')],
+};
+
 final _routes = <String, String Function(Demo)>{
   'home': (_) => '/home',
   'workout': (_) => '/workout',
   'meal': (_) => '/meal',
+  for (final s in _taps.keys) s: (_) => '/meal',
+  'nutrients': (_) => '/meal/nutrients',
   for (final v in InsightView.values) v.name: (_) => '/analytics',
   'me': (_) => '/me',
   'how': (_) => '/how/readiness',
@@ -83,6 +101,7 @@ final _routes = <String, String Function(Demo)>{
 
 void main() {
   final library = ExerciseLibrary.parse(File('assets/exercises/library.json').readAsStringSync());
+  final foods = FoodLibrary.parse(File('assets/foods/foods.json').readAsStringSync());
   final pub = '${Platform.environment['PUB_CACHE'] ?? '${Platform.environment['HOME']}/.pub-cache'}/hosted/pub.dev';
   final lucide = Directory(pub).listSync().firstWhere((d) => d.path.contains('lucide_icons_flutter-')).path;
 
@@ -118,6 +137,7 @@ void main() {
             databaseProvider.overrideWithValue(db),
             clockProvider.overrideWithValue(() => now),
             libraryProvider.overrideWith((ref) async => library),
+            foodLibraryProvider.overrideWith((ref) async => foods),
             healthSourceProvider.overrideWithValue(demo.health),
             stepSensorProvider.overrideWithValue(FakeStepSensor()),
             motionSourceProvider.overrideWithValue(FakeMotion()),
@@ -135,6 +155,17 @@ void main() {
         for (var i = 0; i < 4; i++) {
           await tester.pump(const Duration(milliseconds: 600));
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        }
+        for (final f in _taps[name] ?? const <Finder>[]) {
+          if (f.hitTestable().evaluate().isEmpty) {
+            await tester.dragUntilVisible(f, find.byType(CustomScrollView).first, const Offset(0, -120));
+          }
+          await tester.pump();
+          await tester.tap(f);
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+          }
         }
         await tester.runAsync(() async {
           for (final e in find.byType(Image).evaluate()) {

@@ -13,7 +13,7 @@ import 'food_art_data.dart';
 /// one by the words in its name, and a plain bowl when no word is known. The
 /// picture is only a picture: every number comes from the record.
 String foodArtOf(String name, {String? id}) {
-  if (_byId[id] case final art?) return art;
+  if (_byId[id ?? foodIds[name]] case final art?) return art;
   final n = ' ${name.toLowerCase().replaceAll(RegExp('[^a-z ]'), ' ')} ';
   for (final (words, art) in _byWord) {
     for (final w in words.split(' ')) {
@@ -37,7 +37,9 @@ const _byId = <String?, String>{
   'soy-milk': 'glass:#EFE3C8', 'almond-milk': 'glass:#F1EADB', 'whey': 'glass:#D9BFA0', 'soy-protein': 'glass:#D8C6A2',
   'tofu': 'cubes:#F1E9D6:#D6C9A8', 'in-paneer': 'cubes:#F6F0DF:#DDD2B4', 'tempeh': 'cubes:#C9A06A:#A67B45', //
   'edamame': 'bowl:#7FA64A:#A9C973', 'lentils': 'bowl:#A8742F:#C99552', 'chickpeas': 'bowl:#D9B878:#EBD3A2', //
-  'kidney-beans': 'bowl:#7A2E22:#9C4636', 'black-beans': 'bowl:#33262A:#57434A', 'mung-beans': 'bowl:#7F8F45:#A3B466', //
+  'kidney-beans': 'bowl:#7A2E22:#9C4636',
+  'black-beans': 'bowl:#33262A:#57434A',
+  'mung-beans': 'bowl:#7F8F45:#A3B466', //
   'pigeon-peas': 'bowl:#D9A23A:#EBC26A', 'hummus': 'bowl:#D9BE8C:#A6562B', 'besan': 'bowl:#EBCB7A:#F5DE9F',
   'oats': 'bowl:#E3D2AE:#A67B45', 'rice-white': 'rice', 'rice-brown': 'bowl:#B98A50:#DDB681', //
   'quinoa': 'bowl:#DCC79A:#F0E2C0', 'millet': 'bowl:#E3C46B:#F3DE9B', 'couscous': 'bowl:#E9CE86:#F6E2A6', //
@@ -56,34 +58,63 @@ const _byId = <String?, String>{
   'peanut-butter': 'bowl:#B5793A:#D9A25C', 'chia': 'bowl:#3E3A3C:#77706F', 'flax': 'bowl:#8E5A2E:#B98A50', //
   'pumpkin-seeds': 'bowl:#6E8A4A:#A3B466', 'hemp': 'bowl:#C9C4A0:#8F9A62', 'sunflower-seeds': 'bowl:#B9B2A0:#E4DFD0', //
   'honey': 'glass:#DDA431', 'in-roti-medium': 'roti', 'in-paratha': 'roti', 'in-aloo-paratha': 'roti', //
-  'in-puri': 'roti', 'in-naan': 'roti', 'in-papad': 'roti', 'in-idli': 'idli', 'in-dosa': 'dosa', 'in-masala-dosa': 'dosa', //
-  'in-besan-chilla': 'omelette', 'in-moong-chilla': 'omelette', 'in-upma': 'bowl:#EBDDB5:#5F8F3E', 'in-vada': 'rings', //
+  'in-puri': 'roti',
+  'in-naan': 'roti',
+  'in-papad': 'roti',
+  'in-idli': 'idli',
+  'in-dosa': 'dosa',
+  'in-masala-dosa': 'dosa', //
+  'in-besan-chilla': 'omelette',
+  'in-moong-chilla': 'omelette',
+  'in-upma': 'bowl:#EBDDB5:#5F8F3E',
+  'in-vada': 'rings', //
   'in-sambar': 'bowl:#C2662A:#7F9A3C', 'in-poha': 'bowl:#E9C64B:#5F8F3E', 'in-chutney': 'bowl:#A6562B:#D98A4E', //
   'in-rice-plain': 'rice', 'in-jeera-rice': 'rice', 'in-curd-rice': 'rice', 'in-veg-pulao': 'bowl:#EDE3C3:#6E9A46', //
-  'in-khichdi': 'bowl:#E0B84C:#F3DE9B', 'in-biryani-chicken': 'bowl:#DDA431:#A64A22', 'in-biryani-mutton': 'bowl:#DDA431:#7A3F24', //
-  'in-biryani-veg': 'bowl:#DDA431:#6E9A46', 'in-dal': 'bowl:#D9A23A:#B4481E', 'in-dal-chawal': 'bowl:#D9A23A:#FFFEFA', //
+  'in-khichdi': 'bowl:#E0B84C:#F3DE9B',
+  'in-biryani-chicken': 'bowl:#DDA431:#A64A22',
+  'in-biryani-mutton': 'bowl:#DDA431:#7A3F24', //
+  'in-biryani-veg': 'bowl:#DDA431:#6E9A46',
+  'in-dal': 'bowl:#D9A23A:#B4481E',
+  'in-dal-chawal': 'bowl:#D9A23A:#FFFEFA', //
   'in-dal-makhani': 'bowl:#6B3A2A:#E8D9BC', 'in-chole': 'bowl:#B5702E:#E2B36B', 'in-rajma': 'bowl:#8E3B26:#5E2116', //
   'in-lobia': 'bowl:#B9925A:#E9D8B4', 'in-sprouts': 'bowl:#A3B466:#E4EBC6', 'in-chana-saag': 'bowl:#4F7238:#D9B878', //
-  'in-urad-dal-dry': 'bowl:#E9E2CF:#FFFEFA', 'in-moong-dal-dry': 'bowl:#EBCB5A:#F6E08C', 'in-masoor-dal-dry': 'bowl:#E08A5A:#F2B08C', //
-  'in-toor-dal-dry': 'bowl:#E3B24A:#F3D27E', 'in-chana-dry': 'bowl:#C99F62:#E6C894', 'in-soya-chunks': 'bowl:#C9A874:#E6D0A4', //
-  'in-soya-curry': 'bowl:#A6562B:#D9B27A', 'in-palak-paneer': 'bowl:#4F7238:#F4EFE2', 'in-paneer-bhurji': 'bowl:#EBC97A:#F6F0DF', //
-  'in-curd': 'bowl:#FBFAF5:#ECE8DC', 'in-raita': 'bowl:#F6F4EC:#7FA64A', 'in-lassi-sweet': 'glass:#F6F0DF', 'in-chaas': 'glass:#F4F2E6', //
+  'in-urad-dal-dry': 'bowl:#E9E2CF:#FFFEFA',
+  'in-moong-dal-dry': 'bowl:#EBCB5A:#F6E08C',
+  'in-masoor-dal-dry': 'bowl:#E08A5A:#F2B08C', //
+  'in-toor-dal-dry': 'bowl:#E3B24A:#F3D27E',
+  'in-chana-dry': 'bowl:#C99F62:#E6C894',
+  'in-soya-chunks': 'bowl:#C9A874:#E6D0A4', //
+  'in-soya-curry': 'bowl:#A6562B:#D9B27A',
+  'in-palak-paneer': 'bowl:#4F7238:#F4EFE2',
+  'in-paneer-bhurji': 'bowl:#EBC97A:#F6F0DF', //
+  'in-curd': 'bowl:#FBFAF5:#ECE8DC',
+  'in-raita': 'bowl:#F6F4EC:#7FA64A',
+  'in-lassi-sweet': 'glass:#F6F0DF',
+  'in-chaas': 'glass:#F4F2E6', //
   'in-chai': 'glass:#B9794A', 'in-chai-sugar': 'glass:#B9794A', 'in-kheer': 'bowl:#F6EBCF:#D9A25C', //
-  'in-chicken-curry': 'bowl:#A64A22:#D98A4E', 'in-mutton-curry': 'bowl:#7A3218:#B5642E', 'in-fish-curry': 'bowl:#C2662A:#F2CFA8', //
-  'in-aloo-sabzi': 'bowl:#DDB04C:#F4E3A8', 'in-bhindi': 'sticks:#4E7A35:#82B45C', 'in-baingan': 'bowl:#4E2F4A:#8A5C7E', //
+  'in-chicken-curry': 'bowl:#A64A22:#D98A4E',
+  'in-mutton-curry': 'bowl:#7A3218:#B5642E',
+  'in-fish-curry': 'bowl:#C2662A:#F2CFA8', //
+  'in-aloo-sabzi': 'bowl:#DDB04C:#F4E3A8',
+  'in-bhindi': 'sticks:#4E7A35:#82B45C',
+  'in-baingan': 'bowl:#4E2F4A:#8A5C7E', //
   'in-gobi': 'bowl:#DDB55A:#F6EDD0', 'in-palak': 'bowl:#3E5B2A:#5F8F3E', 'in-mixed-veg': 'bowl:#C98A3A:#6E9A46', //
   'in-lauki': 'bowl:#B9CC8A:#E0EBC4', 'in-karela': 'cucumber', 'in-samosa': 'samosa', 'in-pakora': 'balls', //
   'in-ladoo': 'balls:#E3A02E:#F6CB74', 'in-makhana': 'balls:#E9E2CF:#FFFEFA', 'in-coconut': 'wedge:#FFFEFA:#6B4426', //
   'in-atta': 'bowl:#E0C79A:#EBD9B4', 'in-maida': 'bowl:#F3EEE0:#FFFEFA', 'in-sooji': 'bowl:#EFE0B4:#F9F0D2', //
   'in-rice-raw': 'bowl:#ECEAE2:#FFFEFA', 'in-sabudana': 'bowl:#EFEBE0:#FFFEFA', 'in-jowar': 'bowl:#E3D2AE:#F3E8CE', //
   'in-bajra': 'bowl:#A89A72:#CFC39C', 'in-makki-atta': 'bowl:#EDC84E:#F7DE84', 'in-guava': 'wedge:#F0A79A:#7FA64A', //
-  'in-pomegranate': 'berries:#A8233A:#E0657A', 'in-chikoo': 'balls:#8E5A2E:#B98A50', 'in-jackfruit': 'wedge:#EBC04A:#C9952A',
+  'in-pomegranate': 'berries:#A8233A:#E0657A',
+  'in-chikoo': 'balls:#8E5A2E:#B98A50',
+  'in-jackfruit': 'wedge:#EBC04A:#C9952A',
 };
 
 /// Words in a typed name, most telling first. "_" is a space.
 const _byWord = <(String, String)>[
   ('smoothie shake protein whey juice', 'glass:#D9BFA0'),
   ('coffee latte cappuccino mocha chai tea', 'glass:#B9794A'),
+  ('oat_milk almond_milk', 'glass:#F1EADB'),
+  ('oat porridge muesli granola cereal', 'bowl:#E3D2AE:#A67B45'),
   ('milk lassi kefir buttermilk chaas', 'glass:#FBFAF6'),
   ('water soda cola coke beer', 'glass:#C9DCE4'),
   ('curry gravy masala stew', 'bowl:#A64A22:#D98A4E'),
@@ -98,15 +129,18 @@ const _byWord = <(String, String)>[
   ('chicken turkey steak beef pork lamb mutton meat', 'chicken'),
   ('rice', 'rice'),
   ('pasta spaghetti noodle macaroni ramen', 'pasta'),
-  ('oat porridge muesli granola cereal', 'bowl:#E3D2AE:#A67B45'),
   ('yogurt yoghurt curd dahi skyr', 'bowl:#FBFAF5:#ECE8DC'),
   ('paneer tofu cheese feta', 'cubes:#F6F0DF:#DDD2B4'),
   ('idli', 'idli'), ('dosa crepe', 'dosa'), ('vada doughnut donut', 'rings'), ('samosa puff pastry', 'samosa'), //
   ('potato aloo fries', 'potato'), ('broccoli cauliflower gobi', 'broccoli'), ('cucumber zucchini', 'cucumber'), //
   ('tomato', 'tomato'), ('carrot', 'carrot'), ('bean beans bhindi okra asparagus', 'sticks'), ('avocado', 'avocado'), //
-  ('banana', 'banana'), ('apple', 'apple'), ('orange mandarin clementine', 'orange'), ('mango papaya melon peach', 'wedge'), //
+  ('banana', 'banana'),
+  ('apple', 'apple'),
+  ('orange mandarin clementine', 'orange'),
+  ('mango papaya melon peach', 'wedge'), //
   ('strawberr raspberr cherr', 'berries:#C63D35:#F0958D'), ('grape', 'berries:#6B3F73:#A87BB0'), ('berr', 'berries'), //
-  ('almond nut cashew walnut peanut seeds trail', 'nuts'), ('laddu ladoo sweet cookie biscuit chocolate bar cake', 'balls'), //
+  ('almond nut cashew walnut peanut seeds trail', 'nuts'),
+  ('laddu ladoo sweet cookie biscuit chocolate bar cake', 'balls'), //
 ];
 
 final _pictures = <String, ui.Picture>{};
@@ -160,8 +194,8 @@ void _element(Canvas canvas, String tag, Map<String, String> at) {
     'circle' => Path()..addOval(Rect.fromCircle(center: Offset(n('cx'), n('cy')), radius: n('r'))),
     'ellipse' =>
       Path()..addOval(Rect.fromCenter(center: Offset(n('cx'), n('cy')), width: n('rx') * 2, height: n('ry') * 2)),
-    'rect' => Path()
-      ..addRRect(
+    'rect' =>
+      Path()..addRRect(
         RRect.fromRectAndRadius(Rect.fromLTWH(n('x'), n('y'), n('width'), n('height')), Radius.circular(n('rx'))),
       ),
     _ => svgPath(at['d']!),

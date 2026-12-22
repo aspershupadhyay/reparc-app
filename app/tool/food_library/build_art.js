@@ -4,6 +4,9 @@
 //
 //   node tool/food_library/build_art.js   writes lib/features/meal/food_art_data.dart
 //
+// Run it again after a change to assets/foods/foods.json (test/food_art_test.dart
+// checks this).
+//
 // Two colours can be passed to some kinds; in the output they are %1 and %2.
 const f1 = n => +n.toFixed(1);
 const seed = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -42,6 +45,7 @@ const ART = {
   wedge: (c = '#EE9A33', d = '#D9701F') => [[8, 40], [22, 66]].map(([x, y]) => `<path d="M${x} ${y}Q${x + 34} ${y + 34} ${x + 68} ${y - 18}Q${x + 36} ${y - 2} ${x} ${y}Z" fill="${d}"/><path d="M${x + 6} ${y + 2}Q${x + 34} ${y + 24} ${x + 62} ${y - 12}Q${x + 34} ${y + 3} ${x + 6} ${y + 2}Z" fill="${c}"/>`).join(''),
 };
 
+const foods = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../assets/foods/foods.json'), 'utf8')).foods;
 const twoColours = ['bowl', 'cubes', 'berries', 'leaves', 'samosa', 'balls', 'rings', 'sticks', 'wedge'], oneColour = ['glass'];
 const out = Object.entries(ART).map(([k, fn]) => {
   const svg = twoColours.includes(k) ? fn('%1', '%2') : oneColour.includes(k) ? fn('%1') : fn();
@@ -55,5 +59,11 @@ require('fs').writeFileSync(require('path').join(__dirname, '../../lib/features/
 const foodArtShapes = <String, String>{
 ${out.join('\n')}
 };
+
+/// The id of every food in the app's list by its name, so a logged food gets
+/// its own drawing before the list is loaded.
+const foodIds = <String, String>{
+${foods.map(f => `  ${JSON.stringify(f.name).replace(/'/g, "\\'").replace(/^"|"$/g, "'")}: '${f.id}',`).join('\n')}
+};
 `);
-console.log(out.length, 'drawings');
+console.log(out.length, 'drawings,', foods.length, 'foods');

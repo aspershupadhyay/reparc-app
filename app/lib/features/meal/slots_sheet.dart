@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/chalk.dart';
+import '../../core/icons.dart';
 import '../../core/tokens.dart';
 import '../../core/widgets.dart';
+import '../../data/database.dart';
 import '../../data/providers.dart';
 
-/// Add, rename, set a usual time for, or remove meal slots (handbook 5.6).
+/// The meals of a day: their names and usual times. Add, rename, or remove
+/// one (handbook 5.6).
 Future<void> showSlotsSheet(BuildContext context) => showAppSheet<void>(context, (_) => const _SlotsSheet());
 
 class _SlotsSheet extends ConsumerWidget {
@@ -14,85 +17,102 @@ class _SlotsSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = Theme.of(context).textTheme;
     final repo = ref.read(mealRepoProvider);
-    final slots = ref.watch(mealSlotsProvider);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl),
-      child: AsyncBody(
-        value: slots,
-        builder: (list) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Meal slots', style: t.titleLarge),
-            const SizedBox(height: Space.xs),
-            Text('Removing a slot hides it from new days. Saved foods in it stay.', style: t.bodySmall),
-            const SizedBox(height: Space.m),
-            for (final s in list)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(s.name),
-                subtitle: Text(
-                  s.usualMinute == null
-                      ? 'No usual time'
-                      : 'Usual time ${TimeOfDay(hour: s.usualMinute! ~/ 60, minute: s.usualMinute! % 60).format(context)}',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Rename ${s.name}',
-                      icon: const Icon(LucideIcons.pencil),
-                      onPressed: () async {
-                        final name = await promptText(context, title: 'Rename meal', label: 'Name', initial: s.name);
-                        if (name != null && context.mounted) {
-                          await guardedWrite(
-                            context,
-                            () => repo.updateSlot(s.id, name: name, usualMinute: s.usualMinute),
-                          );
-                        }
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Set usual time for ${s.name}',
-                      icon: const Icon(LucideIcons.clock),
-                      onPressed: () async {
-                        final m = s.usualMinute;
-                        final picked = await showTimePicker(
-                          context: context,
-                          initialTime: m == null
-                              ? const TimeOfDay(hour: 12, minute: 0)
-                              : TimeOfDay(hour: m ~/ 60, minute: m % 60),
-                        );
-                        if (picked != null && context.mounted) {
-                          await guardedWrite(
-                            context,
-                            () => repo.updateSlot(s.id, name: s.name, usualMinute: picked.hour * 60 + picked.minute),
-                          );
-                        }
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Remove ${s.name}',
-                      icon: const Icon(LucideIcons.trash2),
-                      onPressed: list.length <= 1 ? null : () => guardedWrite(context, () => repo.archiveSlot(s.id)),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: Space.m),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final name = await promptText(context, title: 'New meal slot', label: 'Name', confirmLabel: 'Add');
-                if (name != null && context.mounted) await guardedWrite(context, () => repo.addSlot(name));
-              },
-              icon: const Icon(LucideIcons.plus, size: IconSizes.s),
-              label: const Text('Add meal slot'),
+    return AsyncBody<List<MealSlot>>(
+      value: ref.watch(mealSlotsProvider),
+      builder: (list) => SheetBody(
+        title: 'Meal times',
+        children: [
+          for (final (i, s) in list.indexed)
+            LineRow(
+              title: s.name,
+              value: s.usualMinute == null ? 'No time' : _time(context, s.usualMinute!),
+              chevron: true,
+              last: i == list.length - 1,
+              onTap: () => showAppSheet<void>(context, (_) => _SlotSheet(id: s.id)),
             ),
-          ],
-        ),
+          const SizedBox(height: 18),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final name = await promptText(context, title: 'New meal', label: 'Name', confirmLabel: 'Add');
+              if (name != null && context.mounted) await guardedWrite(context, () => repo.addSlot(name));
+            },
+            icon: const AppIcon(AppGlyph.plus, size: 18),
+            label: const Text('Add a meal'),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+String _time(BuildContext context, int minute) => TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context);
+
+/// One meal: rename it, set its time, or remove it.
+class _SlotSheet extends ConsumerWidget {
+  const _SlotSheet({required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repo = ref.read(mealRepoProvider);
+    final slots = ref.watch(mealSlotsProvider).value ?? const <MealSlot>[];
+    final s = slots.where((s) => s.id == id).firstOrNull;
+    if (s == null) return const SizedBox(height: 160);
+    return SheetBody(
+      title: s.name,
+      children: [
+        LineRow(
+          title: 'Name',
+          value: s.name,
+          chevron: true,
+          onTap: () async {
+            final name = await promptText(context, title: 'Rename meal', label: 'Name', initial: s.name);
+            if (name != null && context.mounted) {
+              await guardedWrite(context, () => repo.updateSlot(s.id, name: name, usualMinute: s.usualMinute));
+            }
+          },
+        ),
+        LineRow(
+          title: 'Usual time',
+          value: s.usualMinute == null ? 'No time' : _time(context, s.usualMinute!),
+          chevron: true,
+          last: true,
+          onTap: () async {
+            final m = s.usualMinute ?? 12 * 60;
+            final picked = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60),
+            );
+            if (picked != null && context.mounted) {
+              await guardedWrite(
+                context,
+                () => repo.updateSlot(s.id, name: s.name, usualMinute: picked.hour * 60 + picked.minute),
+              );
+            }
+          },
+        ),
+        const SizedBox(height: 18),
+        OutlinedButton(
+          // A day keeps at least one meal.
+          onPressed: slots.length <= 1
+              ? null
+              : () async {
+                  final ok = await guardedWrite(context, () async {
+                    await repo.archiveSlot(s.id);
+                    return true;
+                  });
+                  if (ok == true && context.mounted) Navigator.pop(context);
+                },
+          child: const Text('Remove this meal'),
+        ),
+        const SizedBox(height: Space.s),
+        Text(
+          'Food you logged in it stays.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     );
   }
 }

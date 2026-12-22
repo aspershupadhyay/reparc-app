@@ -116,9 +116,10 @@ void main() {
     expect(find.text('Protein'), findsWidgets);
     expect(find.text('Fibre'), findsWidgets);
     // 60 kg × (1.8 + 0.2 for vegan) = 120 g.
-    expect(find.textContaining('/ 120 g'), findsOneWidget);
+    expect(find.text('0 of 120 g'), findsOneWidget);
 
-    await tester.tap(find.text('Plan my day'));
+    await bring(tester, find.text('Plan the day'));
+    await tester.tap(find.text('Plan the day'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Sized for your targets'), findsOneWidget);
     await tester.scrollUntilVisible(

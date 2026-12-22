@@ -28,6 +28,7 @@ import '../features/me/me_screen.dart';
 import '../features/me/privacy_screen.dart';
 import '../features/me/training_screen.dart';
 import '../features/meal/meal_screen.dart';
+import '../features/meal/nutrients_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/workout/calculator_screen.dart';
 import '../features/workout/exercise_detail_screen.dart';
@@ -47,7 +48,13 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
   routes: [
     StatefulShellRoute(
       navigatorContainerBuilder: (context, shell, children) => TabStage(index: shell.currentIndex, children: children),
-      builder: (context, state, shell) => AppShell(shell: shell),
+      // A Material page: go_router takes this app for a plain WidgetsApp and
+      // gives its own pages no transition, so nothing would step back behind
+      // a sheet.
+      pageBuilder: (context, state, shell) => MaterialPage(
+        key: state.pageKey,
+        child: AppShell(shell: shell),
+      ),
       branches: [
         StatefulShellBranch(
           routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())],
@@ -118,6 +125,16 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
             GoRoute(
               path: '/meal',
               builder: (_, s) => MealScreen(initialDay: s.uri.queryParameters['day']),
+              routes: [
+                GoRoute(
+                  path: 'nutrients',
+                  parentNavigatorKey: rootNavigatorKey,
+                  pageBuilder: (_, s) => MaterialPage(
+                    key: s.pageKey,
+                    child: NutrientsScreen(day: s.uri.queryParameters['day']),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
