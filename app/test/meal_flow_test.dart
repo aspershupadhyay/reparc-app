@@ -36,7 +36,7 @@ void main() {
   final now = DateTime(2026, 3, 2, 9);
 
   setUp(() => db = memoryDb());
-  tearDown(() => db.close());
+  tearDown(() => closeDb(db));
 
   Future<void> set(String key, String value) =>
       db.into(db.settings).insertOnConflictUpdate(SettingsCompanion.insert(key: key, value: value));

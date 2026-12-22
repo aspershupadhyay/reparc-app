@@ -72,56 +72,51 @@ class _ExerciseFormState extends ConsumerState<_ExerciseForm> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(widget.existing == null ? 'New exercise' : 'Edit exercise', style: t.titleLarge),
-          const SizedBox(height: Space.l),
-          TextField(
-            controller: _name,
-            autofocus: widget.existing == null,
-            maxLength: 120,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(labelText: 'Name', errorText: _nameError),
+    return SheetBody(
+      title: widget.existing == null ? 'New exercise' : 'Edit exercise',
+      children: [
+        const SizedBox(height: Space.s),
+        TextField(
+          controller: _name,
+          autofocus: widget.existing == null,
+          maxLength: 120,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(labelText: 'Name', errorText: _nameError, counterText: ''),
+        ),
+        const SizedBox(height: Space.m),
+        TextField(
+          controller: _variation,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Variation (optional)',
+            helperText: 'For example: incline, single arm, paused',
           ),
-          const SizedBox(height: Space.s),
-          TextField(
-            controller: _variation,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Variation (optional)',
-              helperText: 'For example: incline, single arm, paused',
-            ),
-          ),
-          const SizedBox(height: Space.m),
-          TextField(
-            controller: _equipment,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Equipment (optional)'),
-          ),
-          const SizedBox(height: Space.m),
-          TextField(
-            controller: _muscles,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Target muscles (optional)'),
-          ),
-          const SizedBox(height: Space.m),
-          TextField(
-            controller: _note,
-            minLines: 1,
-            maxLines: 4,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Note (optional)'),
-          ),
-          const SizedBox(height: Space.l),
-          FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving' : 'Save exercise')),
-        ],
-      ),
+        ),
+        const SizedBox(height: Space.m),
+        TextField(
+          controller: _equipment,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Equipment (optional)'),
+        ),
+        const SizedBox(height: Space.m),
+        TextField(
+          controller: _muscles,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Target muscles (optional)'),
+        ),
+        const SizedBox(height: Space.m),
+        TextField(
+          controller: _note,
+          minLines: 1,
+          maxLines: 4,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Note (optional)'),
+        ),
+        const SizedBox(height: 22),
+        FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving' : 'Save exercise')),
+      ],
     );
   }
 }
 
-String exerciseTitle(Exercise e) => e.variation == null ? e.name : '${e.name} · ${e.variation}';
+String exerciseTitle(Exercise e) => e.variation == null ? e.name : '${e.name}, ${e.variation}';

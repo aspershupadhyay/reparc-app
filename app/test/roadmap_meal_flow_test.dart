@@ -6,17 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
-import 'package:reparc/core/format.dart';
 import 'package:reparc/core/clock.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/models.dart';
 import 'package:reparc/data/providers.dart';
+import 'package:reparc/domain/answers.dart';
 import 'package:reparc/domain/meal_plan.dart';
 import 'package:reparc/domain/targets.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/features/me/ai_file_screen.dart';
 import 'package:reparc/mcp/reparc_tools.dart';
-import 'package:reparc/features/workout/plans.dart';
 
 import 'app_flow_test.dart' show unmount;
 import 'helpers.dart';
@@ -31,7 +30,7 @@ void main() {
     db = memoryDb();
     clock = FakeClock(DateTime(2026, 3, 2, 9));
   });
-  tearDown(() => db.close());
+  tearDown(() => closeDb(db));
 
   Future<void> pumpApp(WidgetTester tester, {String at = '/home'}) async {
     tester.view.physicalSize = const Size(1170, 2532);
@@ -55,29 +54,21 @@ void main() {
 
   testWidgets('choose a roadmap, open today, and start it with warm-up sets', (tester) async {
     await pumpApp(tester, at: '/workout');
-    expect(find.text('Choose a goal'), findsOneWidget);
-    for (final g in ['Aesthetic', 'Bodybuilding', 'Strength', 'Calisthenics', 'Lean & fit']) {
-      expect(find.text(g, skipOffstage: false), findsOneWidget);
+    expect(find.text('No plan yet'), findsOneWidget);
+    for (final g in goalOrder) {
+      expect(find.text(goalAnswer(g).title, skipOffstage: false), findsOneWidget);
     }
     await unmount(tester);
-    await pumpApp(tester, at: '/workout/plan/new?goal=calisthenics');
-    final builder = find.descendant(of: find.byType(PlanBuilderScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text('Your week'), 100, scrollable: builder);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Home, no weights', skipOffstage: false));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Home, no weights'));
+    await pumpApp(tester, at: '/workout/plan/new?goal=calisthenics&level=beginner&days=3');
+    await bring(tester, find.text('No weights'));
+    await tester.tap(find.text('No weights'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Follow this plan'));
     await tester.pumpAndSettle();
 
-    expect(find.text('NEXT IN YOUR PLAN'), findsOneWidget);
-    await tester.tap(find.text('See the day'));
-    await tester.pumpAndSettle();
-    // Warm-up is folded to one summary row (D-032).
-    expect(find.text('Warm-up'), findsOneWidget);
-    expect(find.text(metaLine(['5 moves', 'about 8 min'])), findsOneWidget);
-    // Let the "Roadmap saved" message close.
+    // Back on the Workout tab, with the first day ready to start.
+    expect(find.text('Skills A'), findsWidgets);
+    // Let the message close.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Start workout'));
@@ -145,15 +136,18 @@ void main() {
   testWidgets('Analytics has a view for each part, and each is one tap away', (tester) async {
     await pumpApp(tester, at: '/analytics');
     for (final (label, opens) in [
-      ('Training', 'No workouts yet'),
+      ('Training', 'Nothing to show yet'),
       ('Heart', 'No active minutes in the last 7 days'),
       ('Sleep', 'See your nights'),
-      ('Food', 'No food logged in 30 days'),
-      ('Body', 'No weight logged yet'),
+      ('Food', 'Add what you eat on Meal, and it adds up here.'),
+      ('Body', 'No weigh-ins yet'),
       ('Today', 'Not enough to say yet'),
     ]) {
-      await tester.ensureVisible(find.text(label).first);
-      await tester.pumpAndSettle();
+      // The row of views scrolls sideways on a narrow phone.
+      if (label == 'Today') {
+        await tester.drag(find.text('Food').first, const Offset(300, 0));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text(label).first);
       await tester.pumpAndSettle();
       expect(find.text(opens), findsOneWidget, reason: label);
@@ -192,23 +186,24 @@ void main() {
 
   testWidgets('make my own plan, add a day, follow it, and start a day', (tester) async {
     await pumpApp(tester, at: '/workout');
-    await tester.ensureVisible(find.text('Or make my own plan'));
+    await tester.ensureVisible(find.text('Make my own'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Or make my own plan'));
+    await tester.tap(find.text('Make my own'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Arms');
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(find.text('Arms'), findsWidgets);
-    expect(find.text('Day 1'), findsOneWidget);
-    await tester.ensureVisible(find.text('Add day'));
+    expect(find.text('Day 1'), findsWidgets);
+    await tester.ensureVisible(find.text('Add a day'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add day'));
+    await tester.tap(find.text('Add a day'));
     await tester.pumpAndSettle();
-    expect(find.text('This day is empty'), findsOneWidget);
+    expect(find.text('Add exercises in the order you train them.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.text('Day 2'), findsWidgets);
+    await bring(tester, find.text('Follow this plan'), by: 140);
     await tester.tap(find.text('Follow this plan'));
     await tester.pumpAndSettle();
     final row = (await db.select(db.programs).get()).single;

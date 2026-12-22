@@ -59,8 +59,7 @@ void main() {
       ],
     );
   });
-  // A failed test leaves its page open, which would keep the database busy.
-  tearDown(() => Future.any([db.close(), Future<void>.delayed(const Duration(seconds: 1))]));
+  tearDown(() => closeDb(db));
 
   ActivityRepository repo() => box.read(activityRepoProvider);
 

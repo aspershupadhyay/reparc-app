@@ -14,6 +14,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import 'session_detail_screen.dart' show newBestsProvider;
 import '../../data/workout_repository.dart';
 import '../exercises/exercise_page.dart' show showHowTo;
 import '../home/home_screen.dart' show freshWorkoutProvider;
@@ -317,9 +318,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
     if (ref.read(currentSettingsProvider).guideOn) _guide.workoutSaved();
     // The end screen names a new best at once, not a moment later.
     try {
-      await Future.wait([
-        for (final e in d.exercises) ref.read(exerciseHistoryProvider(e.exercise.id).future),
-      ]).timeout(const Duration(seconds: 2));
+      await ref.read(newBestsProvider(d.session.id).future).timeout(const Duration(seconds: 2));
     } catch (_) {
       // It fills in when the history arrives.
     }

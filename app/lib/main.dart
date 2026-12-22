@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app.dart';
 import 'app/router.dart';
+import 'core/failsafe.dart';
 import 'data/database.dart';
 import 'data/providers.dart';
 
@@ -20,6 +21,9 @@ void main() {
     final body = await rootBundle.loadString('assets/licenses/makehuman-CC0.txt');
     yield LicenseEntryWithLineBreaks(['Body map mesh (MakeHuman, CC0)'], body);
   });
+
+  // While the app is built, Flutter's own red box names the fault.
+  if (kReleaseMode) ErrorWidget.builder = (_) => const PartFailed();
 
   final db = AppDatabase.open();
   runApp(

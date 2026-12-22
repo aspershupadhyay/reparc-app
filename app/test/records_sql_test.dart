@@ -6,6 +6,7 @@ import 'package:reparc/data/database.dart';
 import 'package:reparc/data/models.dart';
 import 'package:reparc/data/workout_repository.dart';
 import 'package:reparc/domain/analytics.dart';
+import 'package:reparc/domain/lifts.dart';
 
 import 'helpers.dart';
 
@@ -96,6 +97,16 @@ void main() {
       );
     }
     expect(moments, greaterThan(0), reason: 'The data must hold PR moments to compare');
+    var bests = 0;
+    for (var d = 0; d < 58; d++) {
+      final slow = {
+        for (final e in ex)
+          if (isNewBest(all.where((r) => r.exercise.id == e), 's$d')) e,
+      };
+      bests += slow.length;
+      expect(await repo.newBestsIn('s$d'), slow, reason: 's$d');
+    }
+    expect(bests, greaterThan(0), reason: 'The data must hold new bests to compare');
     final cards = await repo.watchHistory().first;
     final bySession = <String, List<SetRecord>>{};
     for (final r in all) {

@@ -15,6 +15,7 @@ import '../../data/models.dart';
 import '../../data/program_repository.dart';
 import '../../data/providers.dart';
 import '../../data/workout_repository.dart';
+import '../../domain/answers.dart';
 import '../../domain/plates.dart';
 import '../../domain/roadmap.dart';
 import '../../domain/targets.dart';
@@ -282,9 +283,9 @@ class _NoPlan extends ConsumerWidget {
           child: Text(live == null ? 'Start workout' : 'Continue workout'),
         ),
         const SizedBox(height: 14),
-        for (final g in RoadmapGoal.values)
+        for (final g in goalOrder)
           LineRow(
-            title: g.label,
+            title: goalAnswer(g).title,
             sub: g.summary,
             chevron: true,
             onTap: () => context.push('/workout/plan/new?goal=${g.name}'),

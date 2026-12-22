@@ -59,7 +59,7 @@ class TestApp {
       demo = Demo(db, now, weeks: weeks);
     });
     // A test that failed leaves its page open, which would hold the close.
-    tearDown(() => db.close().timeout(const Duration(seconds: 1), onTimeout: () {}));
+    tearDown(() => closeDb(db));
   }
 
   /// Opens [at]. [still] turns the phone's reduced motion setting on, for

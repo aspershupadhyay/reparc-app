@@ -14,7 +14,6 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/workout_repository.dart';
 import '../../domain/analytics.dart';
-import '../../domain/lifts.dart';
 import '../../domain/load.dart';
 import '../../domain/plates.dart';
 import '../../domain/targets.dart';
@@ -35,14 +34,9 @@ List<SetRecord> recordsOf(SessionDetail d) => [
 ];
 
 /// The exercises of a finished workout that hold a new best.
-final newBestsProvider = Provider.autoDispose.family<Set<String>, String>((ref, id) {
-  final d = ref.watch(sessionProvider(id)).value;
-  if (d == null) return const {};
-  return {
-    for (final e in d.exercises)
-      if (isNewBest(ref.watch(exerciseHistoryProvider(e.exercise.id)).value ?? const [], id)) e.exercise.id,
-  };
-});
+final newBestsProvider = StreamProvider.autoDispose.family<Set<String>, String>(
+  (ref, id) => ref.watch(workoutRepoProvider).watchNewBestsIn(id),
+);
 
 /// "62.5 × 10,  62.5 × 9" or "12,  10,  8".
 ///
@@ -82,7 +76,7 @@ class SessionDetailScreen extends ConsumerWidget {
     final sets = recordsOf(d), work = workingSets(sets), volume = volumeOf(sets);
     final duration = SessionSummary(s, 0, 0).duration;
     final reps = work.fold(0, (a, r) => a + (r.set.reps ?? 0));
-    final best = ref.watch(newBestsProvider(id));
+    final best = ref.watch(newBestsProvider(id)).value ?? const {};
     final done = [
       for (final e in d.exercises)
         if (e.completedSets > 0) e,
@@ -228,7 +222,7 @@ class SessionEditScreen extends ConsumerWidget {
           : [
               PageTitle('Edit workout', sub: d.session.name),
               const SizedBox(height: 14),
-              SessionExerciseList(detail: d, live: false),
+              SessionExerciseList(detail: d),
               const SectionTitle('Note', bottom: 12),
               _NoteField(sessionId: id, initial: d.session.note),
             ],

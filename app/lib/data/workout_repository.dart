@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/clock.dart';
 import '../domain/analytics.dart';
+import '../domain/lifts.dart' show isNewBest;
 import '../domain/guide.dart';
 import '../domain/set_hints.dart';
 import 'body_repository.dart' show kgPerLb;
@@ -318,6 +319,43 @@ class WorkoutRepository {
         if (seen.contains((pr.source.exercise.id, pr.source.set.loadUnit!))) pr,
     ];
   }
+
+  /// The exercises that hold a new best in the workout [sessionId]: the same
+  /// answer as [isNewBest] over every set ever done. SQLite keeps the heaviest
+  /// set for each number of reps, before this workout and in it, and only
+  /// those load.
+  Future<Set<String>> newBestsIn(String sessionId) async {
+    final rows = await db
+        .customSelect(
+          '''
+          SELECT id FROM (
+            SELECT s.id AS id, ROW_NUMBER() OVER (
+              PARTITION BY se.exercise_id, w.id = ?1, s.load_unit, s.reps ORDER BY s.load DESC
+            ) AS n
+            $_savedSetsSql AND s.set_type != 'warmup'
+              AND se.exercise_id IN (SELECT exercise_id FROM session_exercises WHERE session_id = ?1)
+              AND (w.id = ?1 OR w.started_at < (SELECT started_at FROM workout_sessions WHERE id = ?1))
+          ) WHERE n = 1''',
+          variables: [Variable.withString(sessionId)],
+          readsFrom: _setTables,
+        )
+        .get();
+    if (rows.isEmpty) return const {};
+    final by = <String, List<SetRecord>>{};
+    for (final r in await completedSets(setIds: {for (final r in rows) r.read<String>('id')})) {
+      (by[r.exercise.id] ??= []).add(r);
+    }
+    return {
+      for (final e in by.entries)
+        if (isNewBest(e.value, sessionId)) e.key,
+    };
+  }
+
+  Stream<Set<String>> watchNewBestsIn(String sessionId) => watchTables(
+    db,
+    [db.setEntries, db.sessionExercises, db.workoutSessions],
+    () => newBestsIn(sessionId),
+  );
 
   /// Working-set volume of each saved session, as [volumeOf] counts it.
   Future<Map<String, Volume>> _volumes() async {
