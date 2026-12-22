@@ -184,7 +184,7 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
     GoRoute(
       path: '/welcome',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (_, _) => const WelcomeScreen(),
+      pageBuilder: (_, s) => SetupPage(key: s.pageKey, child: const WelcomeScreen()),
     ),
     // A metric's drill-down, opened from a chart or a card on any tab.
     // Above the tabs, so Back returns to where the user tapped.

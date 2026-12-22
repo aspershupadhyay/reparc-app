@@ -38,6 +38,10 @@ abstract class LockAlerts {
   /// Asks for permission to notify. Returns true when allowed.
   Future<bool> askPermission();
 
+  /// True when the phone already shows this app's alerts. Android 12 and
+  /// older allow them without asking.
+  Future<bool> allowed();
+
   /// True when Android lets alerts fire on the second. Always true on iPhone.
   Future<bool> onTime();
 
@@ -113,6 +117,22 @@ class LocalLockAlerts implements LockAlerts {
             false;
       }
       return await _android?.requestNotificationsPermission() ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> allowed() async {
+    try {
+      await _init();
+      if (_ios) {
+        final now = await _plugin
+            .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
+            ?.checkPermissions();
+        return now?.isEnabled ?? false;
+      }
+      return await _android?.areNotificationsEnabled() ?? false;
     } catch (_) {
       return false;
     }

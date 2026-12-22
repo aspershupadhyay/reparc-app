@@ -23,9 +23,15 @@ class ClayBody extends StatefulWidget {
     this.ch = 1.96,
     this.turn = true,
     this.onPick,
+    this.shape,
   });
 
   final bool female;
+
+  /// 0 is the male body, 1 the female one, and between them a mix. Null
+  /// follows [female].
+  final double? shape;
+  double get _shape => shape ?? (female ? 1 : 0);
 
   /// What the picture shows, for a screen reader.
   final String label;
@@ -56,7 +62,7 @@ class _ClayBodyState extends State<ClayBody> with SingleTickerProviderStateMixin
     super.initState();
     _s
       ..yaw = _yaw
-      ..sex = widget.female ? 1 : 0
+      ..sex = widget._shape
       ..cy = widget.cy
       ..ch = widget.ch;
     _s.lit = _goal();
@@ -85,7 +91,7 @@ class _ClayBodyState extends State<ClayBody> with SingleTickerProviderStateMixin
     if (reduceMotion(context)) {
       _s
         ..yaw = _yaw
-        ..sex = widget.female ? 1 : 0
+        ..sex = widget._shape
         ..cy = widget.cy
         ..ch = widget.ch
         ..lit = _goal()
@@ -129,7 +135,7 @@ class _ClayBodyState extends State<ClayBody> with SingleTickerProviderStateMixin
 
     _s
       ..yaw = _held ? _yaw : go(_s.yaw, _yaw)
-      ..sex = go(_s.sex, widget.female ? 1 : 0)
+      ..sex = go(_s.sex, widget._shape)
       ..cy = go(_s.cy, widget.cy)
       ..ch = go(_s.ch, widget.ch);
     for (final (i, m) in mapMuscles.indexed) {

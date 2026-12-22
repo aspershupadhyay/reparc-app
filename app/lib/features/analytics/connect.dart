@@ -9,8 +9,14 @@ import '../../health/health_service.dart';
 import '../me/health_screen.dart' show healthTodayProvider;
 
 /// Asks the phone for [features] with one system sheet, and switches on what
-/// was allowed. Returns the types that are on now.
-Future<Set<HealthFeature>> connectHealth(BuildContext context, WidgetRef ref, List<HealthFeature> features) async {
+/// was allowed. Returns the types that are on now. [quiet] leaves a refusal
+/// to the page, for a page that says it itself.
+Future<Set<HealthFeature>> connectHealth(
+  BuildContext context,
+  WidgetRef ref,
+  List<HealthFeature> features, {
+  bool quiet = false,
+}) async {
   final health = ref.read(healthSourceProvider), repo = ref.read(settingsRepoProvider);
   try {
     if (await health.availability() == HealthAvailability.needsInstall) {
@@ -28,7 +34,7 @@ Future<Set<HealthFeature>> connectHealth(BuildContext context, WidgetRef ref, Li
       await repo.setHealth(f.name, true);
     }
     ref.invalidate(healthTodayProvider);
-    if (granted.isEmpty && context.mounted) {
+    if (granted.isEmpty && !quiet && context.mounted) {
       showMessage(context, 'Nothing was allowed. You can change this in ${health.platformName}.');
     }
     return granted.toSet();

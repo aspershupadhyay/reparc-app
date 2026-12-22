@@ -30,11 +30,18 @@ class FakeAlerts implements LockAlerts {
   var cleared = 0;
   var exact = true;
 
+  /// What the phone allows now, and what the user answers when asked.
+  var on = false;
+  var answer = true;
+
   @override
   Future<bool> askPermission() async {
     asked++;
-    return true;
+    return on = answer;
   }
+
+  @override
+  Future<bool> allowed() async => on;
 
   @override
   Future<bool> onTime() async => exact;

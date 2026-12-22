@@ -257,7 +257,10 @@ class PageTitle extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(header: true, child: Text(title, style: t.displaySmall)),
+          Semantics(
+            header: true,
+            child: Balanced(child: Text(title, style: t.displaySmall)),
+          ),
           if (sub != null) ...[
             const SizedBox(height: 6),
             Text(sub!, style: t.bodyLarge?.copyWith(color: context.pal.inkSoft)),
@@ -265,6 +268,63 @@ class PageTitle extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Breaks a title of a few lines into lines of about the same length, so no
+/// word is left alone on the last one.
+class Balanced extends SingleChildRenderObjectWidget {
+  const Balanced({super.key, this.least = 0.5, required Widget super.child});
+
+  /// The narrowest it may get, as a share of the full width. A paragraph
+  /// needs only a little.
+  final double least;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBalanced(least);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderBalanced).least = least;
+}
+
+class _RenderBalanced extends RenderProxyBox {
+  _RenderBalanced(this._least);
+  double _least;
+  set least(double v) {
+    if (v == _least) return;
+    _least = v;
+    markNeedsLayout();
+  }
+
+  /// The narrowest width that needs no more height than the full one.
+  BoxConstraints _fit(BoxConstraints c) {
+    final child = this.child;
+    if (child == null || !c.hasBoundedWidth) return c;
+    // One line stays one line.
+    if (child.getMaxIntrinsicWidth(double.infinity) <= c.maxWidth) return c;
+    final full = child.getDryLayout(c.loosen());
+    bool fits(double w) => child.getDryLayout(BoxConstraints(maxWidth: w)).height <= full.height;
+    // Never narrower than the longest word, so no word breaks.
+    var lo = math.max(c.maxWidth * _least, child.getMinIntrinsicWidth(double.infinity).ceilToDouble());
+    var hi = full.width;
+    if (lo >= hi) return c;
+    if (fits(lo)) return BoxConstraints(maxWidth: lo);
+    while (hi - lo > 2) {
+      final mid = (lo + hi) / 2;
+      fits(mid) ? hi = mid : lo = mid;
+    }
+    return BoxConstraints(maxWidth: hi);
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      constraints.constrain(child?.getDryLayout(_fit(constraints)) ?? Size.zero);
+
+  @override
+  void performLayout() {
+    child?.layout(_fit(constraints), parentUsesSize: true);
+    size = constraints.constrain(child?.size ?? Size.zero);
   }
 }
 
@@ -1549,7 +1609,7 @@ class PickRow extends StatelessWidget {
             border: last ? null : Border(bottom: BorderSide(color: p.line)),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 72),
+            constraints: const BoxConstraints(minHeight: 73),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(

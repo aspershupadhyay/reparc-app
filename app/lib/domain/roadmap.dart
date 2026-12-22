@@ -72,6 +72,23 @@ enum GymSetup {
   final String hint;
 }
 
+/// A part of the body to give extra work, and the movement that gives it.
+enum FocusArea {
+  chest('Chest', 'chestFly'),
+  back('Back', 'cableRow'),
+  shoulders('Shoulders', 'lateral'),
+  arms('Arms', 'hammer'),
+  legs('Legs', 'quadIso'),
+  glutes('Glutes', 'hipThrust'),
+  core('Core', 'coreFlex');
+
+  const FocusArea(this.label, this.pattern);
+  final String label;
+
+  /// The movement added on the days that fit.
+  final String pattern;
+}
+
 /// Where an item sits in a day.
 enum ItemKind {
   warmup('Warm-up'),
@@ -270,6 +287,7 @@ class ProgramPlan {
     this.setup,
     required this.days,
     this.weekdays = const [],
+    this.focus = const [],
     this.progression = '',
     this.deload = '',
     this.showWarmup = true,
@@ -286,6 +304,9 @@ class ProgramPlan {
 
   /// Suggested training weekdays, 1 = Monday. The user can change them.
   final List<int> weekdays;
+
+  /// Parts of the body that get extra work, at most [maxFocus].
+  final List<FocusArea> focus;
 
   /// How to add weight or reps over time.
   final String progression;
@@ -316,6 +337,7 @@ class ProgramPlan {
     setup: setup,
     days: days ?? this.days,
     weekdays: weekdays ?? this.weekdays,
+    focus: focus,
     progression: progression,
     deload: deload,
     showWarmup: showWarmup ?? this.showWarmup,
@@ -329,6 +351,7 @@ class ProgramPlan {
     'level': ?level?.name,
     'setup': ?setup?.name,
     'weekdays': weekdays,
+    if (focus.isNotEmpty) 'focus': [for (final f in focus) f.name],
     'progression': progression,
     'deload': deload,
     'showWarmup': showWarmup,
@@ -344,6 +367,7 @@ class ProgramPlan {
     level: RoadmapLevel.values.asNameMap()[j['level']],
     setup: GymSetup.values.asNameMap()[j['setup']],
     weekdays: [for (final d in (j['weekdays'] as List? ?? const [])) (d as num).toInt()],
+    focus: [for (final f in (j['focus'] as List? ?? const [])) ?FocusArea.values.asNameMap()[f]],
     progression: j['progression'] as String? ?? '',
     deload: j['deload'] as String? ?? '',
     showWarmup: j['showWarmup'] != false,
@@ -841,14 +865,29 @@ PlanItem _work(String pattern, ItemKind kind, RoadmapGoal g, RoadmapLevel l, Gym
   );
 }
 
-bool _isLower(List<_Slot> slots) =>
-    slots
-        .where(
-          (s) =>
-              const {'squat', 'hinge', 'deadlift', 'lunge', 'quadPress', 'cSquat', 'cLunge', 'cHinge'}.contains(s.$1),
-        )
-        .length >=
-    slots.length / 2;
+const _lowerWork = {
+  'squat',
+  'quadPress',
+  'lunge',
+  'quadIso',
+  'hinge',
+  'deadlift',
+  'legCurl',
+  'hipThrust',
+  'calf',
+  'cSquat',
+  'cLunge',
+  'cHinge',
+};
+
+/// True when at least half of the day's work, core aside, is for the legs.
+bool _isLower(List<_Slot> slots) {
+  final work = [
+    for (final s in slots)
+      if (s.$2 != ItemKind.core) s.$1,
+  ];
+  return work.where(_lowerWork.contains).length * 2 >= work.length;
+}
 
 /// Warm-up: 5 minutes of easy cardio, then 3–4 moves for the joints the
 /// day uses. Ramp-up sets of the first lift are marked on that lift.
@@ -962,14 +1001,67 @@ String _deload(RoadmapLevel l) => switch (l) {
         'little heavier.',
 };
 
+/// Most parts of the body that can get extra work at once. More than this
+/// is only a longer workout.
+const maxFocus = 2;
+
+/// Days that train the whole body start with these words.
+const _wholeBody = ['Full body', 'Strength circuit', 'Skills '];
+
+/// Most exercises on a day after extra work is added.
+const _maxWork = 7;
+
+/// The days of the week for [days] workouts, with rest between them where
+/// there is room.
+List<int> usualWeekdays(int days) => _weekdays[days]!;
+
+/// The training days a plan can fill from the days the user has free.
+List<int> fitWeekdays(RoadmapGoal goal, Iterable<int> free) => ([...free]..sort()).take(goal.dayOptions.last).toList();
+
+/// The names of the days of a week with [days] workouts, each once.
+List<String> dayNames(RoadmapGoal goal, RoadmapLevel level, int days) => [
+  ...{..._split(goal, days, level)},
+];
+
+/// Extra work for [area] on a day that already trains near it: one more
+/// exercise, or one more set when the day has that exercise.
+List<PlanItem> _extra(
+  List<PlanItem> items,
+  FocusArea area, {
+  required bool lower,
+  required bool full,
+  required RoadmapGoal goal,
+  required RoadmapLevel level,
+  required GymSetup setup,
+}) {
+  final legs = area == FocusArea.legs || area == FocusArea.glutes;
+  if (!full && area != FocusArea.core && legs != lower) return items;
+  final at = items.indexWhere((i) => i.pattern == area.pattern);
+  if (at >= 0) {
+    final i = items[at];
+    return i.sets > 4 ? items : ([...items]..[at] = i.copyWith(sets: i.sets + 1));
+  }
+  if (items.length >= _maxWork) return items;
+  final extra = _work(area.pattern, area == FocusArea.core ? ItemKind.core : ItemKind.accessory, goal, level, setup);
+  if (items.any((i) => i.exerciseId == extra.exerciseId)) return items;
+  // Before the core work and the finisher, which stay last.
+  final end = items.indexWhere((i) => i.kind == ItemKind.core || i.kind == ItemKind.finisher);
+  return [...items]..insert(end < 0 || area == FocusArea.core ? items.length : end, extra);
+}
+
 /// Builds a roadmap. [days] must be one of [RoadmapGoal.dayOptions].
+/// [weekdays] places them in the week; its length is then the number of
+/// days. [focus] adds work for up to [maxFocus] parts of the body.
 ProgramPlan buildProgram({
   required RoadmapGoal goal,
   required RoadmapLevel level,
   required GymSetup setup,
   int? days,
+  List<int>? weekdays,
+  List<FocusArea> focus = const [],
 }) {
-  final n = days ?? goal.defaultDays(level);
+  final n = weekdays?.length ?? days ?? goal.defaultDays(level);
+  final areas = focus.take(maxFocus).toList();
   if (!goal.dayOptions.contains(n)) throw ArgumentError.value(days, 'days', 'Not supported for ${goal.label}');
   final names = _split(goal, n, level);
   final counts = <String, int>{};
@@ -988,6 +1080,22 @@ ProgramPlan buildProgram({
           if (i.kind != ItemKind.accessory || extras-- > 2) i,
       ];
     }
+    final lower = _isLower(slots);
+    // Cardio days stay easy.
+    if (slots.first.$1 != 'cardio') {
+      for (final a in areas) {
+        items = _extra(
+          items,
+          a,
+          lower: lower,
+          full: _wholeBody.any(name.startsWith) || goal == RoadmapGoal.strength,
+          goal: goal,
+          level: level,
+          // Bodyweight training stays without weights.
+          setup: goal == RoadmapGoal.calisthenics ? GymSetup.home : setup,
+        );
+      }
+    }
     // Ramp up into the first loaded main lift of the day. Ramp-up sets are
     // shares of a working weight, so body-weight moves do not get them.
     final first = setup == GymSetup.home
@@ -1000,7 +1108,6 @@ ProgramPlan buildProgram({
                 !skillLadders.containsKey(i.pattern),
           );
     if (first >= 0) items[first] = items[first].copyWith(rampUp: true);
-    final lower = _isLower(slots);
     final label = counts.update(name, (c) => c + 1, ifAbsent: () => 1) > 1 ? '$name 2' : name;
     out.add(
       PlanDay(name: label, focus: focus, items: [..._warmup(lower, setup), ...items, ..._cooldown(lower)]),
@@ -1011,7 +1118,8 @@ ProgramPlan buildProgram({
     level: level,
     setup: setup,
     days: out,
-    weekdays: _weekdays[n]!,
+    weekdays: weekdays ?? _weekdays[n]!,
+    focus: areas,
     progression: _progression(goal, level),
     deload: _deload(level),
   );

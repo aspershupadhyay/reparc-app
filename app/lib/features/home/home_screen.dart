@@ -45,6 +45,21 @@ class FreshWorkout extends Notifier<String?> {
   void seen() => state = null;
 }
 
+/// Setup opens over Home once, so Home is there when it slides away.
+final setupOpenProvider = NotifierProvider<SetupOpen, bool>(SetupOpen.new);
+
+class SetupOpen extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  Future<void> open(BuildContext context) async {
+    if (state) return;
+    state = true;
+    await context.push('/welcome');
+    if (ref.mounted) state = false;
+  }
+}
+
 /// Home answers three questions, in this order (handbook 3.2):
 /// 1. How is my week going? A bar with a plate for each workout.
 /// 2. What do I do now? One main button.
@@ -71,7 +86,7 @@ class HomeScreen extends ConsumerWidget {
         program == null &&
         live == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) context.go('/welcome');
+        if (context.mounted) ref.read(setupOpenProvider.notifier).open(context);
       });
     }
 
@@ -95,9 +110,7 @@ class HomeScreen extends ConsumerWidget {
           child: WeekBar([
             for (final s in slots)
               WeekPlate(
-                s.weekday == null
-                    ? ''
-                    : (s.weekday == today.weekday ? 'Today' : weekdayShort(s.weekday!)),
+                s.weekday == null ? '' : (s.weekday == today.weekday ? 'Today' : weekdayShort(s.weekday!)),
                 done: s.done,
                 now: s.weekday == today.weekday,
                 fresh: s.sessionId != null && s.sessionId == fresh,
@@ -293,7 +306,11 @@ class _Notice extends ConsumerWidget {
               ),
             ),
             if (hide != null)
-              IconButton(tooltip: 'Hide', onPressed: hide, icon: AppIcon(AppGlyph.close, size: 20, color: p.inkSoft))
+              IconButton(
+                tooltip: 'Hide',
+                onPressed: hide,
+                icon: AppIcon(AppGlyph.close, size: 20, color: p.inkSoft),
+              )
             else
               Padding(
                 padding: const EdgeInsets.only(right: 14),
@@ -495,7 +512,10 @@ class _WeightStat extends ConsumerWidget {
       );
     }
     final all = [for (final v in kg.values) own(v)];
-    final month = [for (final e in kg.entries) if (!e.key.isBefore(from)) own(e.value)];
+    final month = [
+      for (final e in kg.entries)
+        if (!e.key.isBefore(from)) own(e.value),
+    ];
     final change = month.length > 1 ? month.last - month.first : 0.0;
     final lastDays = all.length > 14 ? all.sublist(all.length - 14) : all;
     // Each point is the mean of the readings beside it, so one odd morning

@@ -43,7 +43,10 @@ class _WeekBarState extends State<WeekBar> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(WeekBar old) {
     super.didUpdateWidget(old);
-    final was = {for (final (i, d) in old.days.indexed) if (d.fresh) i};
+    final was = {
+      for (final (i, d) in old.days.indexed)
+        if (d.fresh) i,
+    };
     if (widget.days.indexed.any((e) => e.$2.fresh && !was.contains(e.$1))) _play();
   }
 

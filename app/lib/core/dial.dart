@@ -30,6 +30,7 @@ class StepDial extends StatefulWidget {
     required this.onChanged,
     required this.onSettled,
     this.onType,
+    this.parse,
     this.min,
     this.max,
     this.round = 0.01,
@@ -71,6 +72,9 @@ class StepDial extends StatefulWidget {
   /// Null types in place, on the dial itself.
   final VoidCallback? onType;
 
+  /// Reads typed text, for a value that is not one plain number.
+  final double? Function(String)? parse;
+
   /// Distance between two stops.
   final double spacing;
 
@@ -105,7 +109,11 @@ class _StepDialState extends State<StepDial> with SingleTickerProviderStateMixin
     if (widget.onType case final f?) return f();
     if (_text != null) return;
     _c.stop();
-    final v = _touched ? fmtNum(_stops[_at], maxDecimals: 2).replaceAll(',', '') : '';
+    final v = !_touched
+        ? ''
+        : widget.parse != null
+        ? widget.format(_stops[_at])
+        : fmtNum(_stops[_at], maxDecimals: 2).replaceAll(',', '');
     setState(() {
       _text = TextEditingController(text: v)..selection = TextSelection(baseOffset: 0, extentOffset: v.length);
     });
@@ -116,7 +124,7 @@ class _StepDialState extends State<StepDial> with SingleTickerProviderStateMixin
   void _typed() {
     final text = _text;
     if (text == null || !mounted) return;
-    final v = parseDecimal(text.text);
+    final v = (widget.parse ?? parseDecimal)(text.text);
     setState(() => _text = null);
     WidgetsBinding.instance.addPostFrameCallback((_) => text.dispose());
     final lo = widget.min ?? widget.stops.first, hi = widget.max ?? widget.stops.last;
