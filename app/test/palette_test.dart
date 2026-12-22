@@ -31,7 +31,6 @@ void main() {
       expect(contrast(p.onEnergy, p.energy), greaterThanOrEqualTo(4.5));
       expect(contrast(p.onPanel, p.panel), greaterThanOrEqualTo(4.5));
       expect(contrast(p.onPanelSoft, p.panel), greaterThanOrEqualTo(4.5));
-      expect(contrast(p.ink, p.toneSoft), greaterThanOrEqualTo(4.5));
     });
 
     test('$name data tones meet 3:1 on the page and on a group', () {

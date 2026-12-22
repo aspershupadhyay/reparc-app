@@ -60,8 +60,6 @@ final proposalRepoProvider = Provider(
 
 final pendingProposalsProvider = StreamProvider.autoDispose((ref) => ref.watch(proposalRepoProvider).watchPending());
 
-final recentProposalsProvider = StreamProvider.autoDispose((ref) => ref.watch(proposalRepoProvider).watchRecent());
-
 final proposalProvider = StreamProvider.autoDispose.family(
   (ref, String id) => ref.watch(proposalRepoProvider).watch(id),
 );

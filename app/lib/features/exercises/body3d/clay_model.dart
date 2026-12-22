@@ -3,12 +3,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rig/anatomy.dart';
 
 /// Muscles drawn on the body. Their index is the id in `bodies.bin`; keep
-/// this list in step with `handbook/reviews/2026-12-22-chalk-prototype/body.js`.
+/// this list in step with `NAMES` in `tool/body/muscles.py`.
 const mapMuscles = <Muscle>[
   Muscle.upperChest,
   Muscle.chest,
@@ -37,9 +36,9 @@ const mapMuscles = <Muscle>[
 /// Two clothed bodies, a male and a female one, on one mesh, so one map of
 /// 22 muscles fits both and the app can blend from one to the other.
 ///
-/// The shapes are MakeHuman's CC0 bodies. `build_bodies.py` in the Chalk
-/// prototype's folder makes the asset. Units are metres, feet on y = 0; Y is
-/// up, Z points out of the chest, and X points to the figure's left.
+/// The shapes are MakeHuman's CC0 bodies, built by `tool/body/bodies.py`.
+/// Units are metres, feet on y = 0; Y is up, Z points out of the chest, and X
+/// points to the figure's left.
 class ClayMesh {
   ClayMesh._({
     required this.male,
@@ -191,6 +190,3 @@ class ClayMesh {
     return n;
   }
 }
-
-/// The body mesh, loaded once from the app's assets.
-final clayMeshProvider = FutureProvider<ClayMesh>((ref) => ClayMesh.load());

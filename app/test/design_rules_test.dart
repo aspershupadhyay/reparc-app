@@ -59,8 +59,7 @@ const bannedWords = [
 const bannedIcons = ['sparkles', 'sparkle', 'wandSparkles', 'wand', 'stars', 'bot', 'botMessageSquare', 'brain'];
 
 /// Files allowed a raw Color(0x...): the palette and brand files, and the
-/// 3D renderers and the GPS notification, which need colours outside the
-/// Flutter theme.
+/// GPS notification, which needs a colour outside the Flutter theme.
 const rawColourFiles = {
   'lib/core/palette.dart',
   'lib/core/brand.dart',
@@ -68,28 +67,19 @@ const rawColourFiles = {
   'lib/core/theme.dart',
   'lib/core/widgets.dart',
   'lib/activity/location_source.dart',
-  'lib/features/exercises/viewer.dart',
-  'lib/features/exercises/rig/render.dart',
-  'lib/features/exercises/body3d/body_map_3d.dart',
-  'lib/features/exercises/body3d/body_render.dart',
 };
 
-/// Files allowed a gradient: they draw data or a photo fade, not decoration.
-const gradientFiles = {
-  'lib/features/exercises/library_screen.dart',
-  'lib/features/workout/ring_clock.dart',
-  // Shading of the 3D body, not decoration.
-  'lib/features/exercises/body3d/body_map_3d.dart',
-};
+/// Files allowed a gradient widget. None: the app has no decorative ones.
+/// Steel and the fade at a page's edge draw theirs on a canvas.
+const gradientFiles = <String>{};
 
-/// Files allowed a fontSize of their own: monospace keys, the 3D labels,
-/// and the tab bar badge. Everything else uses the theme's text styles.
+/// Files allowed a fontSize of their own: monospace keys and the tab bar
+/// badge. Everything else uses the theme's text styles.
 const fontSizeFiles = {
   'lib/core/theme.dart',
   // The segmented control's compact size, and the week strip's day letters.
   'lib/core/widgets.dart',
   'lib/features/home/home_screen.dart',
-  'lib/features/exercises/viewer.dart',
   'lib/features/exercises/library/photo_motion.dart',
   'lib/features/me/ai_connections_screen.dart',
   'lib/features/me/gateway_setup_screen.dart',

@@ -83,8 +83,6 @@ class LibraryExercise {
     'strength' || 'powerlifting' => MoveKind.strength,
     _ => MoveKind.power,
   };
-
-  String get categoryLabel => _cap(category);
 }
 
 /// Kind of movement, so stretches and jumps do not crowd strength lists.

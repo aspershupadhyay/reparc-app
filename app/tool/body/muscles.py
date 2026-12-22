@@ -1,8 +1,8 @@
-"""Muscle regions, grooves, and baked soft shadow for the body map mesh."""
+"""Muscle regions, grooves, and baked soft shadow for the body mesh."""
 
 import numpy as np
 
-# Same order as mapMuscles in body_model.dart.
+# Same order as mapMuscles in clay_model.dart.
 NAMES = [
     "upperChest",
     "chest",
@@ -322,12 +322,6 @@ def _touches_other(lab, edges, n):
     return out
 
 
-def triangle_labels(label, tri):
-    """A triangle takes the muscle most of its corners have."""
-    a, b, c = label[tri[:, 0]], label[tri[:, 1]], label[tri[:, 2]]
-    return np.where((a == b) | (a == c), a, np.where(b == c, b, np.maximum(np.maximum(a, b), c)))
-
-
 def _directions(k):
     """[k] directions spread evenly over the sphere."""
     i = np.arange(k) + 0.5
@@ -375,52 +369,3 @@ def occlusion(pos, nrm, tri, dirs=160, res=320):
         seen += w * lit
         total += w
     return 1 - seen / np.maximum(total, 1e-9)
-
-
-def anchors(pos, nrm, label, inner):
-    """Tap targets: for each muscle, on each side of the body, the middle
-    of the part that faces front, back, or out to the side. [inner] marks
-    vertices well inside their muscle (no seam near), so a tap there lands
-    on the muscle's own triangles."""
-    out = []
-    for m in range(len(NAMES)):
-        for side in (1, -1):
-            for d in ((0, 0, 1), (0, 0, -1), (side, 0, 0), (side, 0, 1), (side, 0, -1)):
-                d = np.array(d, dtype=float) / np.linalg.norm(d)
-                sel = (label == m) & (np.sign(pos[:, 0]) == side) & (nrm @ d > 0.55)
-                if sel.sum() < 6:
-                    continue
-                c = pos[sel].mean(0)
-                pick = sel & inner
-                if pick.sum() == 0:
-                    pick = sel
-                idx = np.where(pick)[0]
-                k = idx[np.argmin(np.linalg.norm(pos[idx] - c, axis=1))]
-                if any(mm == m and np.linalg.norm(pp - pos[k]) < 0.03 for mm, pp, _ in out):
-                    continue
-                out.append((m, pos[k], nrm[k]))
-    return out
-
-
-PREVIEW_SKIN = np.array([0.345, 0.388, 0.420])
-PREVIEW_MUSCLE = np.array([0.55, 0.62, 0.68])
-
-
-def preview_colors(label, weight, groove, ao):
-    """RGB plus a light factor per vertex: one clear colour per muscle,
-    for checking regions by eye."""
-    hues = np.array(
-        [
-            [0.95, 0.35, 0.35], [0.95, 0.65, 0.20], [0.95, 0.90, 0.30], [0.30, 0.80, 0.35],
-            [0.25, 0.75, 0.90], [0.85, 0.40, 0.90], [0.95, 0.55, 0.70], [0.40, 0.45, 0.95],
-            [0.20, 0.95, 0.75], [0.70, 0.95, 0.30], [0.95, 0.25, 0.60], [0.55, 0.30, 0.85],
-            [0.98, 0.78, 0.55], [0.35, 0.60, 0.30], [0.80, 0.55, 0.35], [0.30, 0.45, 0.70],
-            [0.60, 0.95, 0.95], [0.90, 0.20, 0.20], [0.55, 0.85, 0.55], [0.95, 0.95, 0.70],
-            [0.65, 0.65, 0.20], [0.20, 0.55, 0.55],
-        ]
-    )
-    base = np.tile(PREVIEW_SKIN, (len(label), 1))
-    m = label >= 0
-    base[m] = base[m] * (1 - weight[m, None]) + hues[label[m]] * weight[m, None]
-    light = (1 - 0.6 * ao) * (1 - 0.45 * groove)
-    return np.concatenate([base, light[:, None]], 1)

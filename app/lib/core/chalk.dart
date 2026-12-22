@@ -354,18 +354,16 @@ class SectionTitle extends StatelessWidget {
         ],
       ],
     );
-    return Padding(
-      padding: EdgeInsets.only(top: top, bottom: (sub == null ? 6 : 0) + bottom),
-      child: action == null
-          ? words
-          // The action is 48 px to touch and does not push the title down.
-          : Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Padding(padding: const EdgeInsets.only(right: 52), child: words),
-                Positioned(right: -12, top: -11, child: action!),
-              ],
-            ),
+    final space = EdgeInsets.only(top: top, bottom: (sub == null ? 6 : 0) + bottom);
+    if (action == null) return Padding(padding: space, child: words);
+    // The action is 48 px and does not push the title down. The space above
+    // is inside the stack, so a finger there still reaches the action.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(padding: space.copyWith(right: 52), child: words),
+        Positioned(right: -12, top: top - 11, child: action!),
+      ],
     );
   }
 }

@@ -156,16 +156,3 @@ String barText(BarLoad b, String unit) {
   final side = b.perSide.isEmpty ? 'Empty bar' : 'Each side ${platesText(b.perSide)}';
   return b.missing == 0 ? side : '$side, ${plateText(b.missing)} $unit short';
 }
-
-/// What to change on each side between two sets: "Put on 2.5",
-/// "Take off 5, put on 10", or "Same plates".
-String changeText(BarLoad from, BarLoad to) {
-  final off = [...from.perSide], on = <double>[];
-  for (final p in to.perSide) {
-    if (!off.remove(p)) on.add(p);
-  }
-  if (off.isEmpty && on.isEmpty) return 'Same plates';
-  final parts = [if (off.isNotEmpty) 'take off ${platesText(off)}', if (on.isNotEmpty) 'put on ${platesText(on)}'];
-  final text = parts.join(', ');
-  return '${text[0].toUpperCase()}${text.substring(1)} each side';
-}

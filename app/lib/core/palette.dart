@@ -85,7 +85,6 @@ class Palette extends ThemeExtension<Palette> {
   Color get brand => ink;
   Color get onBrand => inverse;
   Color get brandSoft => surfaceAlt;
-  Color get toneSoft => surfaceAlt;
   Color get action => ink;
   Color get onAction => inverse;
 

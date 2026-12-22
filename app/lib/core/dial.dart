@@ -272,8 +272,17 @@ class _StepDialState extends State<StepDial> with SingleTickerProviderStateMixin
       container: true,
       label: widget.label,
       value: spoken,
-      increasedValue: _at < _last ? widget.speak(_stops[_at + 1]) : spoken,
-      decreasedValue: _at > 0 ? widget.speak(_stops[_at - 1]) : spoken,
+      // On an empty dial the first swipe either way takes the start value.
+      increasedValue: empty
+          ? widget.speak(_stops[_at])
+          : _at < _last
+          ? widget.speak(_stops[_at + 1])
+          : spoken,
+      decreasedValue: empty
+          ? widget.speak(_stops[_at])
+          : _at > 0
+          ? widget.speak(_stops[_at - 1])
+          : spoken,
       onIncrease: () => _step(1),
       onDecrease: () => _step(-1),
       onTap: _type,

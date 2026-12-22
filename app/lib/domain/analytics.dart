@@ -55,8 +55,6 @@ class ProgressSummary {
 
   List<MealEntry> get eatenMeals => meals.where((m) => m.status == MealStatus.eaten).toList();
 
-  Set<String> get mealDays => {for (final m in eatenMeals) m.day};
-
   NutritionTotals get nutrition => totalsOf(meals.map((m) => m.input));
 
   Map<String, NutritionTotals> get nutritionByDay {
@@ -154,28 +152,8 @@ Volume volumeOf(Iterable<SetRecord> sets) {
   return Volume(kg, counted, skipped);
 }
 
-/// Working sets grouped by a key, for example the target muscle.
-Map<K, int> countSetsBy<K>(Iterable<SetRecord> sets, K? Function(SetRecord) key) {
-  final m = <K, int>{};
-  for (final r in workingSets(sets)) {
-    final k = key(r);
-    if (k != null) m[k] = (m[k] ?? 0) + 1;
-  }
-  return m;
-}
-
 /// Average per week over a range of [days] days.
 double perWeek(int count, int days) => days <= 0 ? 0 : count * 7 / days;
-
-/// Active time of a saved session: end − start − paused time. Null when
-/// the session has no end time.
-Duration? activeTime(WorkoutSession s) {
-  if (s.endedAt == null) return null;
-  final d = s.endedAt!.difference(s.startedAt) - Duration(milliseconds: s.pausedMs);
-  return d.isNegative ? Duration.zero : d;
-}
-
-const bestEstimateRule = 'Best estimated one-rep max (mean of Epley and Brzycki, sets of 1–10 reps)';
 
 /// Estimated one-rep max for one working set, or null when the set cannot
 /// give a reliable estimate (no load, no reps, or more than 10 reps).
@@ -183,51 +161,6 @@ double? setEstimate(SetRecord r) {
   final l = r.set.load, n = r.set.reps;
   if (l == null || n == null || l <= 0 || n < 1 || n > 10 || r.set.setType == SetType.warmup) return null;
   return estimateOneRepMax(l, n);
-}
-
-/// Best estimate per exercise and unit, with the set that holds it.
-List<PersonalRecord> bestEstimates(List<SetRecord> sets) {
-  final best = <(String, String), (double, SetRecord)>{};
-  for (final r in sets) {
-    final e = setEstimate(r);
-    final u = r.set.loadUnit;
-    if (e == null || u == null) continue;
-    final key = (r.exercise.id, u);
-    final cur = best[key];
-    if (cur == null || e > cur.$1 || (e == cur.$1 && r.session.startedAt.isBefore(cur.$2.session.startedAt))) {
-      best[key] = (e, r);
-    }
-  }
-  return [for (final v in best.values) PersonalRecord(rule: bestEstimateRule, source: v.$2)]
-    ..sort((a, b) => a.source.exercise.name.toLowerCase().compareTo(b.source.exercise.name.toLowerCase()));
-}
-
-/// Best estimate per session day for one exercise and unit, oldest first.
-/// Days without a usable set are left out, not drawn as zero.
-List<(DateTime, double)> estimateTrend(Iterable<SetRecord> sets, {required String exerciseId, required String unit}) {
-  final byDay = <DateTime, double>{};
-  for (final r in sets) {
-    if (r.exercise.id != exerciseId || r.set.loadUnit != unit) continue;
-    final e = setEstimate(r);
-    if (e == null) continue;
-    final d = localDayOfInstant(r.session.startedAt, r.session.utcOffsetMinutes);
-    if (e > (byDay[d] ?? 0)) byDay[d] = e;
-  }
-  final out = byDay.entries.map((e) => (e.key, e.value)).toList()..sort((a, b) => a.$1.compareTo(b.$1));
-  return out;
-}
-
-/// Volume per Monday-start week, in kg, for weeks that overlap the range.
-Map<DateTime, double> weeklyVolume(Iterable<SetRecord> sets) {
-  final m = <DateTime, double>{};
-  for (final r in workingSets(sets)) {
-    final l = r.set.load, n = r.set.reps, u = r.set.loadUnit;
-    if (l == null || n == null || u == null) continue;
-    final d = localDayOfInstant(r.session.startedAt, r.session.utcOffsetMinutes);
-    final week = addDays(d, -(d.weekday - 1));
-    m[week] = (m[week] ?? 0) + (u == 'lb' ? l * _kgPerLb : l) * n;
-  }
-  return m;
 }
 
 /// Planned roadmap days in a range: days whose weekday is in [weekdays],

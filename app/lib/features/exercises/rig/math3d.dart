@@ -73,10 +73,6 @@ class M3 {
     m[3] * v.x + m[4] * v.y + m[5] * v.z,
     m[6] * v.x + m[7] * v.y + m[8] * v.z,
   );
-
-  V3 get xAxis => V3(m[0], m[3], m[6]);
-  V3 get yAxis => V3(m[1], m[4], m[7]);
-  V3 get zAxis => V3(m[2], m[5], m[8]);
 }
 
 /// Angle between two vectors in degrees.

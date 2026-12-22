@@ -92,9 +92,6 @@ class FoodItem {
     final v = per100g[_key(n)];
     return v == null ? null : v * grams / 100;
   }
-
-  /// Protein per 100 kcal. Higher means a leaner protein source.
-  double get proteinDensity => (per100g['protein'] ?? 0) / math.max(1, per100g['kcal'] ?? 1) * 100;
 }
 
 String _key(Nutrient n) => switch (n) {
@@ -117,8 +114,6 @@ class FoodLibrary {
 
   final List<FoodItem> foods;
   final Map<String, FoodItem> byId;
-
-  List<FoodItem> forDiet(Diet d) => foods.where((f) => d.allows(f.diet)).toList();
 
   /// Foods that match [query], the user's [country] first, then foods common
   /// everywhere, then other countries' foods (handbook 5.10).

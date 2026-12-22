@@ -64,9 +64,9 @@ def _three(v):
     return {"min": 0.0, "average": 1 - (v - 0.5) * 2, "max": (v - 0.5) * 2}
 
 
-def shaped(base, muscle, weight, proportions):
-    """The base mesh as a young adult man with the given sliders (0..1),
-    the same way MakeHuman's macro sliders mix their targets."""
+def shaped(base, muscle, weight, proportions, sex="male"):
+    """The base mesh as a young adult with the given sliders (0..1), the
+    same way MakeHuman's macro sliders mix their targets."""
     v = base.verts.copy()
     mus, wei = _three(muscle), _three(weight)
     for mk, mw in mus.items():
@@ -74,11 +74,11 @@ def shaped(base, muscle, weight, proportions):
             w = mw * ww
             if w == 0:
                 continue
-            v += base.target(f"macrodetails/universal-male-young-{mk}muscle-{wk}weight", w)
+            v += base.target(f"macrodetails/universal-{sex}-young-{mk}muscle-{wk}weight", w)
             v += base.target(
-                f"macrodetails/proportions/male-young-{mk}muscle-{wk}weight-idealproportions", w * proportions
+                f"macrodetails/proportions/{sex}-young-{mk}muscle-{wk}weight-idealproportions", w * proportions
             )
     # Ethnic mix: MakeHuman's default is an even third each.
     for race in ("african", "asian", "caucasian"):
-        v += base.target(f"macrodetails/{race}-male-young", 1 / 3)
+        v += base.target(f"macrodetails/{race}-{sex}-young", 1 / 3)
     return v

@@ -77,14 +77,6 @@ void main() {
     expect(barStep([20, 10, 5], 'kg'), 10);
   });
 
-  test('the change between two sets, for each side', () {
-    BarLoad b(double w) => loadBar(w, bar: 20, plates: plateSets['kg']!);
-    expect(changeText(b(60), b(60)), 'Same plates');
-    expect(changeText(b(60), b(65)), 'Put on 2.5 each side');
-    expect(changeText(b(65), b(60)), 'Take off 2.5 each side');
-    expect(changeText(b(50), b(60)), 'Take off 15, put on 20 each side');
-  });
-
   test('settings keep the bar and the missing plates', () {
     final s = AppSettings.fromMap({'bar.barbell.kg': '15', 'plates.off.kg': '25.0,1.25', 'bar.ezBar.kg': 'x'});
     expect(s.barFor(LoadKind.barbell, 'kg'), 15);
