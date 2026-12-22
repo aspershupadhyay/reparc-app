@@ -38,6 +38,15 @@ class PlanDayScreen extends ConsumerWidget {
       return guardedWrite(context, () => repo.save(programId, plan.copyWith(days: days)));
     }
 
+    // Reads the day again, so a change made after the removal stays.
+    Future<void> putBack(PlanItem item, int index) => guardedWrite(context, () async {
+      final now = (await repo.watch(programId).first)?.plan;
+      if (now == null || day >= now.days.length) return;
+      final items = [...now.days[day].items];
+      items.insert(index.clamp(0, items.length), item);
+      await repo.save(programId, now.copyWith(days: [...now.days]..[day] = now.days[day].copyWith(items: items)));
+    });
+
     Future<void> editItem(int index) async {
       final result = await showAppSheet<_ItemEdit>(
         context,
@@ -53,7 +62,7 @@ class PlanDayScreen extends ConsumerWidget {
             context,
             '${removed.name} removed',
             actionLabel: 'Undo',
-            onAction: () => saveDay(d.copyWith(items: [...items]..insert(index, removed))),
+            onAction: () => putBack(removed, index),
           );
         }
         return;
@@ -141,7 +150,9 @@ class PlanDayScreen extends ConsumerWidget {
                 final days = [...plan.days]..removeAt(day);
                 context.pop();
                 await repo.save(programId, plan.copyWith(days: days));
-                if (prog.nextDay >= days.length) await repo.setNextDay(programId, 0);
+                // The same day stays next. After the last one comes the first.
+                final next = prog.nextDay > day ? prog.nextDay - 1 : prog.nextDay;
+                if (next != prog.row.nextDay) await repo.setNextDay(programId, next % days.length);
             }
           },
           itemBuilder: (_) => [

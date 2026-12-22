@@ -65,7 +65,8 @@ class _PhotoMotionState extends State<PhotoMotion> with SingleTickerProviderStat
       final end = (_rep[0].$1 + _rep[1].$1 + 0.1) / _repSeconds;
       setState(() => _c.value = _blend(_c.value) > 0.5 ? 0 : end);
     } else {
-      setState(() => _c.isAnimating ? _c.stop() : _c.repeat());
+      _c.isAnimating ? _c.stop() : _c.repeat();
+      setState(() {});
     }
   }
 

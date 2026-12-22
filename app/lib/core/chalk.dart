@@ -79,12 +79,24 @@ class _AppPageState extends State<AppPage> {
     final inset = math.max(8.0, media.padding.top);
     final head = inset + 44;
     // A tab ends 42 px above the tab bar, a page 48 px above the edge.
-    final end = widget.back || widget.bottom != null
-        ? math.max(48.0, media.padding.bottom + 28)
-        : media.padding.bottom + 42;
+    final end = widget.bottom != null
+        ? 28.0
+        : (widget.back ? math.max(48.0, media.padding.bottom + 28) : media.padding.bottom + 42);
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: widget.bottom,
+      // Above the tab bar, which lies over the page and would take the tap.
+      bottomNavigationBar: widget.bottom == null
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: p.bg,
+                border: Border(top: BorderSide(color: p.line)),
+              ),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(side, 8, side, math.max(24, media.padding.bottom + 10)),
+                child: widget.bottom,
+              ),
+            ),
       body: Stack(
         children: [
           NotificationListener<ScrollNotification>(
