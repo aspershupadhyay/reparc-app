@@ -10,7 +10,7 @@ const _kgPerLb = 0.45359237;
 
 /// What a [LiftLine] measures.
 enum LiftMeasure {
-  oneRep('Estimated best for one rep'),
+  oneRep('Estimated max for one rep'),
   heaviest('Heaviest set'),
   reps('Most reps in a set');
 
@@ -61,8 +61,8 @@ class LiftLine {
 /// first. Weighted exercises use the best estimated one-rep max of the day
 /// (sets of 1 to 10 reps). One that is always done for more reps uses its
 /// heaviest set, because the estimate is not reliable there. The others use
-/// the most reps in one set.
-List<LiftLine> liftLines(Iterable<SetRecord> sets, {required String unit}) {
+/// the most reps in one set. [minDays] 1 also gives an exercise done once.
+List<LiftLine> liftLines(Iterable<SetRecord> sets, {required String unit, int minDays = 2}) {
   final weight = <String, Map<DateTime, double>>{}, reps = <String, Map<DateTime, double>>{};
   final heavy = <String, Map<DateTime, double>>{};
   double inUnit(double v, String from) {
@@ -93,11 +93,11 @@ List<LiftLine> liftLines(Iterable<SetRecord> sets, {required String unit}) {
   final out = <LiftLine>[
     for (final MapEntry(key: id, value: name) in names.entries)
       if ((weight[id], heavy[id], reps[id]) case (final w, final h, final n))
-        if ((w?.length ?? 0) >= 2 && w!.length * 2 >= h!.length)
+        if ((w?.length ?? 0) >= minDays && w!.length * 2 >= h!.length)
           LiftLine(exerciseId: id, name: name, unit: unit, byDay: _sorted(w))
-        else if ((h?.length ?? 0) >= 2)
+        else if ((h?.length ?? 0) >= minDays)
           LiftLine(exerciseId: id, name: name, unit: unit, byDay: _sorted(h!), measure: LiftMeasure.heaviest)
-        else if (h == null && (n?.length ?? 0) >= 2)
+        else if (h == null && (n?.length ?? 0) >= minDays)
           LiftLine(exerciseId: id, name: name, unit: 'reps', byDay: _sorted(n!), measure: LiftMeasure.reps),
   ];
   return out..sort((a, b) => uses[b.exerciseId]!.compareTo(uses[a.exerciseId]!));
@@ -117,4 +117,36 @@ LiftLine? topLift(List<LiftLine> lines) {
     }
   }
   return best;
+}
+
+/// Whether the workout [sessionId] holds a new best among [sets] of one
+/// exercise: the best estimated one-rep max, else the heaviest load, else the
+/// most reps. A first time is not a new best.
+bool isNewBest(Iterable<SetRecord> sets, String sessionId) {
+  final work = workingSets(sets).toList();
+  final now = work.where((r) => r.session.id == sessionId).toList();
+  if (now.isEmpty) return false;
+  final before = work.where((r) => r.session.startedAt.isBefore(now.first.session.startedAt)).toList();
+  double kg(double v, String? unit) => unit == 'lb' ? v * _kgPerLb : v;
+  double? est(SetRecord r) => switch (setEstimate(r)) {
+    final e? => kg(e, r.set.loadUnit),
+    _ => null,
+  };
+  double? load(SetRecord r) => switch (r.set.load) {
+    final l? when l > 0 => kg(l, r.set.loadUnit),
+    _ => null,
+  };
+  double? best(Iterable<SetRecord> of, double? Function(SetRecord) f) {
+    double? out;
+    for (final v in of.map(f)) {
+      if (v != null && (out == null || v > out)) out = v;
+    }
+    return out;
+  }
+
+  for (final (f, least) in [(est, 0.05), (load, 0.05), ((SetRecord r) => r.set.reps?.toDouble(), 0.5)]) {
+    final a = best(before, f), b = best(now, f);
+    if (a != null && b != null) return b > a + least;
+  }
+  return false;
 }

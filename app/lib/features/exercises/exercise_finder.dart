@@ -43,12 +43,28 @@ final bestByCatalogProvider = Provider.autoDispose<Map<String, String>>((ref) {
 ///
 /// A sliver, so hundreds of rows cost nothing until they are on screen.
 class ExerciseFinder extends ConsumerStatefulWidget {
-  const ExerciseFinder({super.key, this.area = BodyArea.chest, this.muscle, this.search = false});
+  const ExerciseFinder({
+    super.key,
+    this.area = BodyArea.chest,
+    this.muscle,
+    this.search = false,
+    this.onPick,
+    this.onPickOwn,
+  });
   final BodyArea area;
   final Muscle? muscle;
 
-  /// Opens with the search field ready.
+  /// Opens with the search field ready, without the body.
   final bool search;
+
+  /// Set to choose an exercise instead of opening its page. The body is left
+  /// out, so the list is in reach.
+  final ValueChanged<Move>? onPick;
+
+  /// Gets the id of one of the person's own exercises.
+  final ValueChanged<String>? onPickOwn;
+
+  bool get picking => onPick != null;
 
   @override
   ConsumerState<ExerciseFinder> createState() => _ExerciseFinderState();
@@ -97,6 +113,11 @@ class _ExerciseFinderState extends ConsumerState<ExerciseFinder> {
     return [...picked, ...rest];
   }
 
+  Future<void> _new() async {
+    final id = await showExerciseForm(context, initialName: _q.text.trim());
+    if (id != null && mounted) widget.onPickOwn?.call(id);
+  }
+
   Future<void> _where() async {
     final now = ref.read(placeProvider);
     final v = await showAppSheet<String>(
@@ -130,15 +151,13 @@ class _ExerciseFinderState extends ConsumerState<ExerciseFinder> {
     final female = ref.watch(currentSettingsProvider.select((s) => s.profile.sex == Sex.female));
     final best = ref.watch(bestByCatalogProvider);
     final side = sideFor(MediaQuery.sizeOf(context).width);
-    final q = _q.text.trim();
+    final q = _q.text.trim(), place = ref.watch(placeProvider);
     final moves = lib == null ? const <Move>[] : _found(lib);
     final own = [
       for (final e in ref.watch(exercisesProvider).value ?? const <Exercise>[])
         if (e.catalogId == null && (q.isEmpty || e.name.toLowerCase().contains(q.toLowerCase()))) e,
     ];
     final title = q.isNotEmpty ? null : (_muscle?.label ?? _area.short);
-    // The list fades up again when it changes to another muscle.
-    final key = ValueKey('$title $_turnless');
 
     return SliverMainAxisGroup(
       slivers: [
@@ -146,7 +165,7 @@ class _ExerciseFinderState extends ConsumerState<ExerciseFinder> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!widget.search)
+              if (!widget.search && !widget.picking)
                 Bleed(
                   by: side,
                   child: SizedBox(
@@ -179,7 +198,7 @@ class _ExerciseFinderState extends ConsumerState<ExerciseFinder> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 12),
+              if (!widget.picking) const SizedBox(height: 12),
               TextTabs<BodyArea>(
                 values: BodyArea.values,
                 selected: _area,
@@ -199,14 +218,13 @@ class _ExerciseFinderState extends ConsumerState<ExerciseFinder> {
                   icon: Icon(
                     LucideIcons.slidersHorizontal,
                     size: 20,
-                    color: ref.watch(placeProvider) == null ? p.inkSoft : p.ink,
+                    color: place == null ? p.inkSoft : p.ink,
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
               if (title != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 18, bottom: 2),
+                  padding: const EdgeInsets.only(top: 19, bottom: 2),
                   child: Semantics(header: true, child: Text(title, style: t.titleLarge)),
                 )
               else if (moves.isEmpty && own.isEmpty && lib != null)
@@ -226,43 +244,38 @@ class _ExerciseFinderState extends ConsumerState<ExerciseFinder> {
               sub: m.equipKind.label,
               value: best[m.catalogId],
               last: i == moves.length - 1,
-              onTap: () => context.push(m.route),
+              trail: widget.picking ? const AppIcon(AppGlyph.plus, size: 20) : null,
+              onTap: () => widget.picking ? widget.onPick!(m) : context.push(m.route),
             );
-            return i < 12 ? _Rise(key: ValueKey((key.value, i)), child: row) : row;
+            return i < 12 ? _Rise(key: ValueKey((title, place, i)), child: row) : row;
           },
         ),
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (own.isNotEmpty || q.isEmpty) SectionTitle('Your own'),
-              for (final (i, e) in own.indexed)
-                LineRow(
-                  title: exerciseTitle(e),
-                  sub: e.equipment,
-                  value: best[e.id],
-                  last: i == own.length - 1,
-                  onTap: () => context.push('/workout/exercise/${e.id}'),
-                ),
-              if (q.isEmpty) ...[
+        if (!widget.picking || widget.onPickOwn != null)
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (own.isNotEmpty || q.isEmpty) const SectionTitle('Your own'),
+                for (final (i, e) in own.indexed)
+                  LineRow(
+                    title: exerciseTitle(e),
+                    sub: e.equipment,
+                    value: best[e.id],
+                    last: i == own.length - 1,
+                    trail: widget.picking ? const AppIcon(AppGlyph.plus, size: 20) : null,
+                    onTap: () => widget.picking ? widget.onPickOwn!(e.id) : context.push('/workout/exercise/${e.id}'),
+                  ),
                 const SizedBox(height: 14),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: QuietButton(
-                    label: 'New exercise',
-                    glyph: AppGlyph.plus,
-                    onTap: () => showExerciseForm(context),
-                  ),
+                  child: QuietButton(label: q.isEmpty ? 'New exercise' : 'New: $q', glyph: AppGlyph.plus, onTap: _new),
                 ),
               ],
-            ],
+            ),
           ),
-        ),
       ],
     );
   }
-
-  int get _turnless => ref.watch(placeProvider)?.index ?? -1;
 }
 
 /// Lifts a row in when the list changes: 8 px in 260 ms.

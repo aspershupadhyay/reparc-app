@@ -18,7 +18,6 @@ import '../../domain/roadmap.dart';
 import '../../domain/targets.dart';
 import '../../health/health_service.dart';
 import '../../health/health_sync.dart';
-import '../workout/roadmap_screens.dart' show goalIcon;
 import '../workout/start_workout.dart';
 
 /// First-run setup (owner request, 2026-11-09: "we need onboarding and it
@@ -206,7 +205,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       null,
       [
         for (final g in RoadmapGoal.values)
-          _Choice(g.label, g.summary, goalIcon(g), _goal == g, () => _pick(() => _goal = g)),
+          _Choice(g.label, g.summary, null, _goal == g, () => _pick(() => _goal = g)),
       ],
     ),
     _Step.level => _choices(

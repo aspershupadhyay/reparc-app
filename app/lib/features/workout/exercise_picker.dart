@@ -1,83 +1,68 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/palette.dart';
+import '../../core/chalk.dart';
+import '../../core/icons.dart';
 import '../../core/tokens.dart';
 import '../../core/widgets.dart';
 import '../../data/providers.dart';
+import '../exercises/exercise_finder.dart';
 import '../exercises/library/library.dart';
-import '../exercises/library/move_browser.dart';
 import '../exercises/library/move_groups.dart';
-import 'exercise_form.dart';
 
 /// Picks a built-in or custom exercise, or creates one without leaving
 /// the workout (handbook 4.2). Returns the exercise row id.
-Future<String?> pickExercise(BuildContext context, {String title = 'Add exercise'}) {
-  return showAppSheet<String>(context, (_) => _Picker(title: title));
-}
+Future<String?> pickExercise(BuildContext context, {String title = 'Add exercise'}) => showAppSheet<String>(
+  context,
+  (_) => Consumer(
+    builder: (context, ref, _) => _PickSheet(
+      title: title,
+      onPick: (m) async {
+        final id = await _exerciseRowFor(context, ref, m);
+        if (id != null && context.mounted) Navigator.pop(context, id);
+      },
+      onPickOwn: (id) => Navigator.pop(context, id),
+    ),
+  ),
+);
 
-class _Picker extends ConsumerStatefulWidget {
-  const _Picker({required this.title});
+/// Picks any movement from the library. Returns null when cancelled.
+Future<Move?> pickMove(BuildContext context) => showAppSheet<Move>(
+  context,
+  (context) => _PickSheet(title: 'Choose an exercise', onPick: (m) => Navigator.pop(context, m)),
+);
+
+/// The exercise finder in a tall sheet.
+class _PickSheet extends StatelessWidget {
+  const _PickSheet({required this.title, required this.onPick, this.onPickOwn});
   final String title;
+  final ValueChanged<Move> onPick;
+  final ValueChanged<String>? onPickOwn;
 
   @override
-  ConsumerState<_Picker> createState() => _PickerState();
-}
-
-class _PickerState extends ConsumerState<_Picker> {
-  /// Current search text, used as the name for a new exercise.
-  String _query = '';
-
-  Future<void> _create() async {
-    final id = await showExerciseForm(context, initialName: _query);
-    if (id != null && mounted) Navigator.pop(context, id);
-  }
-
-  Future<void> _pickMove(Move m) async {
-    final id = await _exerciseRowFor(context, ref, m);
-    if (id != null && mounted) Navigator.pop(context, id);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final p = context.pal;
-    final own = (ref.watch(exercisesProvider).value ?? const []).where((e) => e.catalogId == null).toList();
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.88,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.m),
-            child: Text(widget.title, style: t.titleLarge),
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * 0.88,
+    child: CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 2, Space.gutter, 10),
+          sliver: SliverToBoxAdapter(
+            child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
           ),
-          Expanded(
-            child: MoveBrowser(
-              trailingIcon: LucideIcons.plus,
-              onTap: _pickMove,
-              leadingWhen: (q, area) {
-                _query = q;
-                return [
-                  _NewRow(label: q.isEmpty ? 'Create your own' : 'Create “$q”', onTap: _create),
-                  if (area == null)
-                    for (final e in own)
-                      if (q.isEmpty || e.name.toLowerCase().contains(q.toLowerCase()))
-                        _Row(
-                          title: e.name,
-                          subtitle: e.equipment ?? 'Your exercise',
-                          leading: IconBadge(LucideIcons.userRound, color: p.brandSoft, glyph: p.brand),
-                          onTap: () => Navigator.pop(context, e.id),
-                        ),
-                ];
-              },
-            ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            Space.gutter,
+            0,
+            Space.gutter,
+            26 + MediaQuery.paddingOf(context).bottom,
           ),
-        ],
-      ),
-    );
-  }
+          sliver: ExerciseFinder(onPick: onPick, onPickOwn: onPickOwn),
+        ),
+      ],
+    ),
+  );
 }
 
 /// The exercise row that logs [m]. Creates it the first time.
@@ -95,127 +80,53 @@ Future<String?> swapExercise(BuildContext context, WidgetRef ref, String? catalo
   final lib = await ref.read(libraryProvider.future);
   if (!context.mounted) return null;
   final current = catalogId == null ? null : lib.byCatalogId[catalogId];
-  if (current == null) return pickExercise(context, title: 'Replace exercise');
-  return showAppSheet<String>(context, (_) => _SwapSheet(current: current));
+  if (current == null) return pickExercise(context, title: 'Swap exercise');
+  final picked = await showAppSheet<Object>(context, (_) => _SwapSheet(current: current));
+  if (picked == null || !context.mounted) return null;
+  if (picked is Move) return _exerciseRowFor(context, ref, picked);
+  return pickExercise(context, title: 'Swap exercise');
 }
 
-class _SwapSheet extends ConsumerStatefulWidget {
+/// Returns a [Move], or true to search everything.
+class _SwapSheet extends ConsumerWidget {
   const _SwapSheet({required this.current});
   final Move current;
 
   @override
-  ConsumerState<_SwapSheet> createState() => _SwapSheetState();
-}
-
-class _SwapSheetState extends ConsumerState<_SwapSheet> {
-  Future<void> _pick(Move m) async {
-    final id = await _exerciseRowFor(context, ref, m);
-    if (id != null && mounted) Navigator.pop(context, id);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
-    final lib = ref.watch(libraryProvider).value;
-    final c = widget.current;
-    final all = lib == null ? const <Move>[] : swapsFor(lib, c);
-    final place = ref.watch(placeProvider);
-    final shown = place == null ? all : all.where(place.fits).toList();
-    final group = groupOf(c);
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.88,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xs),
-            child: Text('Swap ${c.name}', style: t.titleLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.l),
-            child: Text(
-              'Same muscle: ${c.target.label.toLowerCase()}'
-              '${muscleGroups[c.target]?.contains(group) ?? false ? ', ${group.label.toLowerCase()}' : ''}. '
-              'Closest matches first. Sets you logged stay.',
-              style: t.bodySmall,
-            ),
-          ),
-          const SizedBox(height: Space.m),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: Space.l),
-            child: PlaceTabs(),
-          ),
-          const SizedBox(height: Space.s),
-          Expanded(
-            child: shown.isEmpty
-                ? Center(child: Text('No other moves here. Try All.', style: t.bodyMedium))
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
-                    itemCount: shown.length,
-                    itemBuilder: (_, i) => MoveTile(shown[i], icon: LucideIcons.repeat, onTap: () => _pick(shown[i])),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.title, required this.subtitle, required this.leading, required this.onTap});
-  final String title;
-  final String subtitle;
-  final Widget leading;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.s),
-      child: AppCard(
-        padding: const EdgeInsets.all(Space.s),
-        onTap: onTap,
-        semanticLabel: '$title. $subtitle. Add',
-        child: ExcludeSemantics(
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: Space.m),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: t.titleSmall),
-                    Text(subtitle, style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ),
-              Icon(LucideIcons.plus, color: context.pal.brand),
-              const SizedBox(width: Space.s),
-            ],
-          ),
+    final lib = ref.watch(libraryProvider).value, place = ref.watch(placeProvider);
+    final best = ref.watch(bestByCatalogProvider);
+    final all = lib == null ? const <Move>[] : swapsFor(lib, current);
+    final shown = (place == null ? all : all.where(place.fits)).take(8).toList();
+    final name = current.name;
+    return SheetBody(
+      children: [
+        Semantics(
+          header: true,
+          child: Text('Swap ${name[0].toLowerCase()}${name.substring(1)}', style: t.titleLarge),
         ),
-      ),
-    );
-  }
-}
-
-class _NewRow extends StatelessWidget {
-  const _NewRow({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.s),
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        icon: Icon(LucideIcons.plus, color: p.brand),
-        label: Text(label),
-      ),
+        Text(
+          shown.isEmpty
+              ? 'No close match in the library.'
+              : 'These also train ${current.target.label.toLowerCase()}. Sets you did stay.',
+          style: t.bodySmall,
+        ),
+        const SizedBox(height: 4),
+        for (final m in shown)
+          LineRow(
+            title: m.name,
+            sub: m.equipKind.label,
+            value: best[m.catalogId],
+            onTap: () => Navigator.pop(context, m),
+          ),
+        LineRow(
+          title: 'Search all exercises',
+          trail: const AppIcon(AppGlyph.search, size: 20),
+          last: true,
+          onTap: () => Navigator.pop(context, true),
+        ),
+      ],
     );
   }
 }

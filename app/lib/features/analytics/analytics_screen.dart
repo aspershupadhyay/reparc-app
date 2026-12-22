@@ -30,14 +30,24 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
 }
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
-  int _dir = 1;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(analyticsViewProvider);
-    ref.listen(analyticsViewProvider, (a, b) => _dir = (a?.index ?? 0) <= b.index ? 1 : -1);
+    // A new view starts at its top.
+    ref.listen(analyticsViewProvider, (_, _) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
     return AppPage(
       title: 'Analytics',
+      controller: _scroll,
       children: [
         TextTabs<InsightView>(
           values: InsightView.values,
@@ -47,7 +57,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           onChanged: ref.read(analyticsViewProvider.notifier).show,
         ),
         SwapView(
-          dir: _dir,
           child: KeyedSubtree(
             key: ValueKey(view),
             child: switch (view) {

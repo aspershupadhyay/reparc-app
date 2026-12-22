@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/features/exercises/catalog/catalog.dart';
 import 'package:reparc/features/exercises/catalog/model.dart';
+import 'package:reparc/features/exercises/rig/loop.dart';
 import 'package:reparc/features/exercises/rig/skeleton.dart';
-import 'package:reparc/features/exercises/viewer.dart';
 
 void main() {
   test('every body area has coached exercises', () {

@@ -365,7 +365,7 @@ class _PressableState extends State<Pressable> {
       enabled: on,
       label: widget.label,
       selected: widget.selected,
-        toggled: widget.toggled,
+      toggled: widget.toggled,
       excludeSemantics: widget.label != null || widget.excludeChild,
       onTap: widget.onTap,
       child: _Focusable(
@@ -688,10 +688,14 @@ class BigNumber extends StatelessWidget {
     this.large = true,
     this.semanticLabel,
     this.color,
+    this.inset = 0,
   });
   final String value;
   final String? unit;
   final String? caption;
+
+  /// Width kept free at the end of the number's line.
+  final double inset;
   final bool large;
   final String? semanticLabel;
   final Color? color;
@@ -708,24 +712,27 @@ class BigNumber extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Roll(value, style: style),
-                if (unit != null)
-                  Text(
-                    ' $unit',
-                    style: large
-                        ? t.headlineLarge?.copyWith(color: color ?? p.ink)
-                        : t.titleMedium
-                              ?.weight(FontWeight.w500)
-                              .copyWith(color: color ?? p.inkSoft, letterSpacing: -0.16),
-                  ),
-              ],
+          Padding(
+            padding: EdgeInsets.only(right: inset),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Roll(value, style: style),
+                  if (unit != null)
+                    Text(
+                      ' $unit',
+                      style: large
+                          ? t.headlineLarge?.copyWith(color: color ?? p.ink)
+                          : t.titleMedium
+                                ?.weight(FontWeight.w500)
+                                .copyWith(color: color ?? p.inkSoft, letterSpacing: -0.16),
+                    ),
+                ],
+              ),
             ),
           ),
           // The line keeps its height while a finger reads a chart.
@@ -985,7 +992,9 @@ class _TextTabsState<T> extends State<TextTabs<T>> {
   }
 
   void _show(bool animate) {
-    if (!mounted || !_scroll.hasClients || _scroll.position.maxScrollExtent <= 0) return;
+    // A page that opens straight on top of this one leaves it without a size.
+    if (!mounted || !_scroll.hasClients || !_scroll.position.hasContentDimensions) return;
+    if (_scroll.position.maxScrollExtent <= 0) return;
     final i = widget.values.indexOf(widget.selected);
     if (i < 0) return;
     final x = _left(i) - _scroll.position.viewportDimension / 2 + _widths[i] / 2 + widget.bleed;
@@ -1184,41 +1193,43 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Swaps its child with a short cross-fade and a small move, for a view
-/// that changes in place. [dir] is the way the new one comes from.
-class SwapView extends StatelessWidget {
-  const SwapView({super.key, required this.child, this.dir = 1});
+/// Swaps its child for a view that changes in place: the new one fades in
+/// and rises 14 px in 340 ms, and the old one leaves at once.
+class SwapView extends StatefulWidget {
+  const SwapView({super.key, required this.child});
 
   /// Needs its own key, so a change can be seen.
   final Widget child;
-  final int dir;
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: motionOf(context, Motion.page),
-    reverseDuration: motionOf(context, Motion.quick),
-    switchInCurve: Motion.glide,
-    switchOutCurve: Curves.easeOut,
-    layoutBuilder: (current, previous) => Stack(
-      alignment: Alignment.topLeft,
-      children: [
-        for (final w in previous) Positioned(left: 0, right: 0, top: 0, child: IgnorePointer(child: w)),
-        ?current,
-      ],
+  State<SwapView> createState() => _SwapViewState();
+}
+
+class _SwapViewState extends State<SwapView> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: Motion.page, value: 1);
+  late final _a = CurvedAnimation(parent: _c, curve: Motion.glide);
+
+  @override
+  void didUpdateWidget(SwapView old) {
+    super.didUpdateWidget(old);
+    if (old.child.key != widget.child.key && !reduceMotion(context)) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _a,
+    child: AnimatedBuilder(
+      animation: _a,
+      child: widget.child,
+      builder: (_, child) => Transform.translate(offset: Offset(0, 14 * (1 - _a.value)), child: child),
     ),
-    transitionBuilder: (w, a) {
-      final incoming = w.key == child.key;
-      return FadeTransition(
-        opacity: a,
-        child: AnimatedBuilder(
-          animation: a,
-          child: w,
-          builder: (_, c) =>
-              Transform.translate(offset: Offset((1 - a.value) * (incoming ? 26.0 : -18.0) * dir, 0), child: c),
-        ),
-      );
-    },
-    child: child,
   );
 }
 
@@ -1412,6 +1423,201 @@ class PillButton extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// [SwapView] for a view made of slivers. Give it a key that changes with
+/// the view. [still] shows the first one without a move.
+class SwapSliver extends StatefulWidget {
+  const SwapSliver({super.key, required this.sliver, this.still = false});
+  final Widget sliver;
+  final bool still;
+
+  @override
+  State<SwapSliver> createState() => _SwapSliverState();
+}
+
+class _SwapSliverState extends State<SwapSliver> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: Motion.page);
+  late final _a = CurvedAnimation(parent: _c, curve: Motion.glide);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    widget.still || reduceMotion(context) ? _c.value = 1 : _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SliverFadeTransition(
+    opacity: _a,
+    sliver: _SliverRise(rise: _a, sliver: widget.sliver),
+  );
+}
+
+class _SliverRise extends SingleChildRenderObjectWidget {
+  const _SliverRise({required this.rise, required Widget sliver}) : super(child: sliver);
+  final Animation<double> rise;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSliverRise(rise);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSliverRise renderObject) => renderObject.rise = rise;
+}
+
+class _RenderSliverRise extends RenderProxySliver {
+  _RenderSliverRise(this._rise);
+  Animation<double> _rise;
+  set rise(Animation<double> v) {
+    if (v == _rise) return;
+    if (attached) {
+      _rise.removeListener(markNeedsPaint);
+      v.addListener(markNeedsPaint);
+    }
+    _rise = v;
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _rise.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _rise.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child != null && geometry!.visible) context.paintChild(child!, offset + Offset(0, 14 * (1 - _rise.value)));
+  }
+}
+
+/// A large answer to choose: a 21 px title, one short line, and a round tick
+/// that draws itself. One of several, or any of several with [multi].
+class PickRow extends StatelessWidget {
+  const PickRow({
+    super.key,
+    required this.title,
+    this.sub,
+    required this.on,
+    required this.onTap,
+    this.multi = false,
+    this.last = false,
+  });
+  final String title;
+  final String? sub;
+  final bool on, multi, last;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, t = Theme.of(context).textTheme;
+    final fast = motionOf(context, const Duration(milliseconds: 200));
+    return Semantics(
+      inMutuallyExclusiveGroup: !multi,
+      checked: on,
+      button: true,
+      label: sub == null ? title : '$title. $sub',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Pressable(
+        onTap: onTap,
+        dim: 0.55,
+        scale: 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: last ? null : Border(bottom: BorderSide(color: p.line)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: t.headlineMedium),
+                        if (sub != null) ...[const SizedBox(height: 2), Text(sub!, style: t.bodySmall)],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  AnimatedContainer(
+                    duration: fast,
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: on ? p.ink : p.ink.withValues(alpha: 0),
+                      border: Border.all(color: on ? p.ink : p.track, width: 2),
+                    ),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: on ? 1 : 0),
+                      duration: motionOf(context, const Duration(milliseconds: 280)),
+                      curve: Motion.glide,
+                      builder: (_, v, _) => v == 0
+                          ? const SizedBox.shrink()
+                          : AppIcon(AppGlyph.check, size: 18, stroke: 3, part: v, color: p.inverse),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Numbered steps, with a hairline between them.
+class StepList extends StatelessWidget {
+  const StepList(this.steps, {super.key});
+  final List<String> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme, p = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, s) in steps.indexed)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: i == steps.length - 1 ? null : Border(bottom: BorderSide(color: p.line)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.only(top: 12, bottom: i == steps.length - 1 ? 12 : 13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 34,
+                    child: Text('${i + 1}', style: t.titleMedium?.tabular.copyWith(color: p.inkSoft, height: 1.45)),
+                  ),
+                  Expanded(child: Text(s, style: t.bodyLarge)),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

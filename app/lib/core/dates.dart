@@ -24,3 +24,7 @@ DateTime localDayOfInstant(DateTime utc, int offsetMinutes) {
   final shifted = utc.toUtc().add(Duration(minutes: offsetMinutes));
   return DateTime(shifted.year, shifted.month, shifted.day);
 }
+
+/// Whole calendar days from [a] to [b]. A clock change does not matter.
+int daysBetween(DateTime a, DateTime b) =>
+    DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;

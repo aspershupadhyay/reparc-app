@@ -72,7 +72,10 @@ class _CoinPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    t.paint(canvas, Offset(44 - t.width / 2, 44 - r * 0.42 - t.computeDistanceToActualBaseline(TextBaseline.alphabetic)));
+    t.paint(
+      canvas,
+      Offset(44 - t.width / 2, 44 - r * 0.42 - t.computeDistanceToActualBaseline(TextBaseline.alphabetic)),
+    );
     t.dispose();
   }
 

@@ -24,16 +24,19 @@ Future<void> useMove(
     () => repo.ensureCatalogExercise(catalogId: catalogId, name: name, equipment: equipment, targetMuscles: muscles),
   );
   if (exId == null || !context.mounted) return;
-  if (liveId != null) {
-    final ok = await guardedWrite(context, () async => repo.addExerciseWithSets(liveId, exId));
-    if (ok == null || !context.mounted) return;
-    // Opened from the live workout: go back to it instead of stacking a copy.
-    if (GoRouterState.of(context).uri.path.startsWith('/learn/')) {
-      context.pop();
-    } else {
-      await context.push('/live/$liveId');
-    }
-    return;
+  await useExercise(context, ref, exerciseId: exId, liveId: liveId);
+}
+
+/// [useMove] for an exercise that is already saved.
+Future<void> useExercise(BuildContext context, WidgetRef ref, {required String exerciseId, String? liveId}) async {
+  if (liveId == null) return startWorkout(context, ref, firstExerciseId: exerciseId);
+  final repo = ref.read(workoutRepoProvider);
+  final ok = await guardedWrite(context, () async => repo.addExerciseWithSets(liveId, exerciseId));
+  if (ok == null || !context.mounted) return;
+  // Opened from the live workout: go back to it instead of stacking a copy.
+  if (GoRouterState.of(context).uri.path.startsWith('/learn/')) {
+    context.pop();
+  } else {
+    await context.push('/live/$liveId');
   }
-  await startWorkout(context, ref, firstExerciseId: exId);
 }

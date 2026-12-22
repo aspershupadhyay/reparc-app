@@ -240,10 +240,11 @@ class _ReadChartState extends State<ReadChart> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(height: widget.top),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Stack(
+            clipBehavior: Clip.none,
             children: [
-              Expanded(
+              SizedBox(
+                width: double.infinity,
                 child: ValueListenableBuilder(
                   valueListenable: _read,
                   builder: (context, i, _) {
@@ -252,12 +253,13 @@ class _ReadChartState extends State<ReadChart> with TickerProviderStateMixin {
                       value: pt == null ? widget.value ?? '–' : widget.format(pt.value!),
                       unit: pt == null && widget.value == null ? null : widget.unit,
                       caption: pt == null ? widget.caption ?? '' : [widget.day(pt.day), ?pt.note].join(', '),
+                      inset: widget.action == null ? 0 : 40,
                     );
                   },
                 ),
               ),
               if (widget.action != null)
-                Transform.translate(offset: const Offset(12, 0), child: SizedBox.square(dimension: 48, child: widget.action)),
+                Positioned(top: 0, right: -12, child: SizedBox.square(dimension: 48, child: widget.action)),
             ],
           ),
           if (chart) ...[

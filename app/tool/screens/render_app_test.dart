@@ -23,6 +23,7 @@ import 'package:reparc/domain/findings.dart';
 import 'package:reparc/features/analytics/analytics_screen.dart';
 import 'package:reparc/features/exercises/body3d/clay_model.dart';
 import 'package:reparc/features/exercises/library/library.dart';
+import 'package:reparc/features/workout/workout_screen.dart';
 import 'package:reparc/health/health_service.dart';
 import 'package:reparc/health/live_steps.dart';
 import 'package:reparc/updates/update_controller.dart';
@@ -67,6 +68,11 @@ final _routes = <String, String Function(Demo)>{
   'updates': (_) => '/me/updates',
   'library': (_) => '/workout/library',
   'calculator': (_) => '/workout/calculator',
+  'max': (_) => '/workout/calculator/max',
+  'exercises': (_) => '/workout',
+  'history': (_) => '/workout',
+  'plans': (_) => '/workout/plans',
+  'session-edit': (d) => '/workout/session/${d.sessionIds.last}/edit',
   'plan': (d) => '/workout/plan/${d.programId}',
   'plan-day': (d) => '/workout/plan/${d.programId}/day/0',
   'new-plan': (_) => '/workout/plan/new?goal=aesthetic',
@@ -126,6 +132,7 @@ void main() {
           ],
         );
         if (InsightView.values.asNameMap()[name] case final v?) box.read(analyticsViewProvider.notifier).show(v);
+        if (WorkoutView.values.asNameMap()[name] case final v?) box.read(workoutViewProvider.notifier).show(v);
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: box,

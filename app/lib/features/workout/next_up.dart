@@ -22,7 +22,8 @@ final weekPlanProvider = Provider.autoDispose<WeekPlan>((ref) {
     today: ref.watch(todayProvider),
     since: program?.row.createdAt.toLocal(),
     done: [
-      for (final h in history) (id: h.session.id, day: localDayOfInstant(h.session.startedAt, h.session.utcOffsetMinutes)),
+      for (final h in history)
+        (id: h.session.id, day: localDayOfInstant(h.session.startedAt, h.session.utcOffsetMinutes)),
     ],
   );
 });
@@ -73,21 +74,30 @@ class DayPick {
 final dayPicksProvider = Provider.autoDispose.family<List<DayPick>, (String, int)>((ref, key) {
   final program = ref.watch(programProvider(key.$1)).value;
   if (program == null || key.$2 >= program.plan.days.length) return const [];
-  final library = ref.watch(libraryProvider).value;
-  final settings = ref.watch(currentSettingsProvider);
-  return [
-    for (final item in program.plan.days[key.$2].work)
-      () {
-        final own = userRefId(item.exerciseId);
-        final row = own != null
-            ? ref.watch(exerciseProvider(own)).value
-            : ref.watch(catalogExerciseProvider(item.exerciseId)).value;
-        final memory = row == null ? null : ref.watch(liftMemoryProvider(row.id)).value;
-        final kit = row?.equipment ?? library?.byCatalogId[item.exerciseId]?.equipment;
-        return pickFor(item, kind: loadKindOf(kit), memory: memory, unit: settings.loadUnit, bar: settings.barFor);
-      }(),
-  ];
+  return [for (final item in program.plan.days[key.$2].work) _pickOf(ref, item)];
 });
+
+/// What to do next time on one exercise, by the id a plan uses for it. It
+/// takes the sets and reps of the followed plan when the exercise is in it.
+final exercisePickProvider = Provider.autoDispose.family<DayPick, String>((ref, exerciseId) {
+  final plan = ref.watch(activeProgramProvider).value?.plan;
+  final planned = [
+    for (final d in plan?.days ?? const <PlanDay>[])
+      for (final i in d.work)
+        if (i.exerciseId == exerciseId) i,
+  ].firstOrNull;
+  return _pickOf(ref, planned ?? PlanItem(kind: ItemKind.accessory, exerciseId: exerciseId, name: ''));
+});
+
+DayPick _pickOf(Ref ref, PlanItem item) {
+  final settings = ref.watch(currentSettingsProvider), own = userRefId(item.exerciseId);
+  final row = own != null
+      ? ref.watch(exerciseProvider(own)).value
+      : ref.watch(catalogExerciseProvider(item.exerciseId)).value;
+  final memory = row == null ? null : ref.watch(liftMemoryProvider(row.id)).value;
+  final kit = row?.equipment ?? ref.watch(libraryProvider).value?.byCatalogId[item.exerciseId]?.equipment;
+  return pickFor(item, kind: loadKindOf(kit), memory: memory, unit: settings.loadUnit, bar: settings.barFor);
+}
 
 /// The next step for [item] from what was done last time.
 DayPick pickFor(
@@ -134,7 +144,10 @@ DayPick pickFor(
   }
   final step = low == null ? null : nextStepFor(memory, (low, high!));
   if (step == null || low == null) return at(load: top, next: reps.firstOrNull, why: 'The same as last time.');
-  final sets = [for (final s in memory.last) if (s.load == top) ?s.reps];
+  final sets = [
+    for (final s in memory.last)
+      if (s.load == top) ?s.reps,
+  ];
   switch (step.step) {
     case NextStep.addLoad:
       return at(

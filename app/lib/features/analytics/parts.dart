@@ -136,7 +136,10 @@ class HowMark extends StatelessWidget {
 
 /// A small fact: a number over its name. Three of them make a row.
 class Fact extends StatelessWidget {
-  const Fact(this.value, this.label, {super.key, this.unit});
+  const Fact(this.value, this.label, {super.key, this.unit, this.small = false});
+
+  /// A 16 px number, for facts that support a big one.
+  final bool small;
   final String value;
   final String? unit;
   final String label;
@@ -157,13 +160,18 @@ class Fact extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Roll(value, style: t.headlineSmall!),
+                Roll(value, style: small ? t.titleMedium! : t.headlineSmall!),
                 if (unit != null)
-                  Text(' $unit', style: t.bodyLarge?.weight(FontWeight.w500).copyWith(color: context.pal.inkSoft)),
+                  Text(
+                    ' $unit',
+                    style: small
+                        ? t.titleMedium
+                        : t.bodyLarge?.weight(FontWeight.w500).copyWith(color: context.pal.inkSoft),
+                  ),
               ],
             ),
           ),
-          const SizedBox(height: 2),
+          SizedBox(height: small ? 0 : 2),
           Text(label, style: t.bodySmall),
         ],
       ),

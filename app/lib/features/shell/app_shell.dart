@@ -21,7 +21,7 @@ import '../../health/health_sync.dart';
 import '../../core/distribution.dart';
 import '../../updates/update_controller.dart';
 import '../workout/session_clock.dart';
-import '../exercises/body3d/body_model.dart';
+import '../exercises/body3d/clay_model.dart';
 import '../exercises/library/library.dart';
 
 class _Tab {
@@ -45,7 +45,7 @@ const _tabs = [
 final warmUpProvider = FutureProvider<void>((ref) async {
   await SchedulerBinding.instance.endOfFrame;
   try {
-    await Future.wait([ref.watch(libraryProvider.future), ref.watch(foodLibraryProvider.future), BodyMesh.load()]);
+    await Future.wait([ref.watch(libraryProvider.future), ref.watch(foodLibraryProvider.future), ClayMesh.load()]);
   } catch (_) {}
 });
 

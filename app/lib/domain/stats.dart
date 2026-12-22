@@ -115,10 +115,6 @@ class TrendLine {
   bool get isClear => perDay != 0 && perDay.abs() >= 2 * error;
 }
 
-/// Whole days from [a] to [b], correct over a clock change.
-int daysBetween(DateTime a, DateTime b) =>
-    DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
-
 /// Least-squares line through [byDay]. Null with fewer than [minPoints]
 /// values or a span under [minDays] days.
 TrendLine? trendLine(Map<DateTime, double> byDay, {int minPoints = 4, int minDays = 14}) {

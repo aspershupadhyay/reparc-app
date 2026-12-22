@@ -8,10 +8,10 @@ import '../features/analytics/methods_screen.dart';
 import '../features/analytics/metric_screen.dart';
 import '../features/analytics/source_records_screen.dart';
 import '../features/exercises/catalog/model.dart';
-import '../features/exercises/guide_screen.dart';
-import '../features/exercises/library/move_browser.dart';
-import '../features/exercises/library/move_screen.dart';
-import '../features/exercises/library_screen.dart';
+import '../features/exercises/exercise_finder.dart';
+import '../features/exercises/exercise_page.dart';
+import '../features/exercises/library/library.dart' show libraryPrefix;
+import '../features/exercises/muscle_map.dart';
 import '../features/exercises/rig/anatomy.dart';
 import '../features/home/home_screen.dart';
 import '../features/me/ai_connections_screen.dart';
@@ -30,10 +30,9 @@ import '../features/me/training_screen.dart';
 import '../features/meal/meal_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/workout/calculator_screen.dart';
-import '../features/workout/exercise_detail_screen.dart';
 import '../features/workout/live_session_screen.dart';
-import '../features/workout/plan_screen.dart';
-import '../features/workout/roadmap_screens.dart';
+import '../features/workout/plan_day.dart';
+import '../features/workout/plans.dart';
 import '../domain/roadmap.dart';
 import '../features/workout/session_detail_screen.dart';
 import '../features/workout/workout_screen.dart';
@@ -66,12 +65,20 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
                   path: 'activity/:id',
                   builder: (_, s) => ActivityScreen(id: s.pathParameters['id']!),
                 ),
-                GoRoute(path: 'library', builder: (_, _) => const LibraryScreen()),
-                GoRoute(path: 'calculator', builder: (_, _) => const CalculatorScreen()),
+                GoRoute(
+                  path: 'session/:id/edit',
+                  builder: (_, s) => SessionEditScreen(id: s.pathParameters['id']!),
+                ),
+                GoRoute(
+                  path: 'calculator',
+                  builder: (_, _) => const PlateCalculatorScreen(),
+                  routes: [GoRoute(path: 'max', builder: (_, _) => const MaxCalculatorScreen())],
+                ),
+                GoRoute(path: 'plans', builder: (_, _) => const PlansScreen()),
                 GoRoute(
                   path: 'plan/new',
                   builder: (_, s) =>
-                      RoadmapBuilderScreen(goal: RoadmapGoal.values.asNameMap()[s.uri.queryParameters['goal']]),
+                      PlanBuilderScreen(goal: RoadmapGoal.values.asNameMap()[s.uri.queryParameters['goal']]),
                 ),
                 GoRoute(
                   path: 'plan/:id',
@@ -79,35 +86,37 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
                 ),
                 GoRoute(
                   path: 'plan/:id/day/:day',
-                  builder: (_, s) => RoadmapDayScreen(
+                  builder: (_, s) => PlanDayScreen(
                     programId: s.pathParameters['id']!,
                     day: int.tryParse(s.pathParameters['day']!) ?? 0,
                   ),
                 ),
+                GoRoute(path: 'library', builder: (_, _) => const ExercisesPage()),
+                GoRoute(path: 'body', redirect: (_, _) => '/workout/library'),
+                GoRoute(path: 'browse', builder: (_, _) => const ExercisesPage(search: true)),
                 GoRoute(
                   path: 'area/:area',
-                  builder: (_, s) => AreaScreen(area: BodyArea.values.byName(s.pathParameters['area']!)),
+                  builder: (_, s) =>
+                      ExercisesPage(area: BodyArea.values.asNameMap()[s.pathParameters['area']] ?? BodyArea.chest),
                 ),
                 GoRoute(
                   path: 'muscle/:muscle',
-                  builder: (_, s) => MuscleScreen(muscle: Muscle.values.byName(s.pathParameters['muscle']!)),
-                ),
-                GoRoute(path: 'body', builder: (_, _) => const BodyMapScreen()),
-                GoRoute(
-                  path: 'browse',
-                  builder: (_, s) => BrowseScreen(area: BodyArea.values.asNameMap()[s.uri.queryParameters['area']]),
+                  builder: (_, s) {
+                    final m = Muscle.values.asNameMap()[s.pathParameters['muscle']];
+                    return ExercisesPage(area: m?.area ?? BodyArea.chest, muscle: m);
+                  },
                 ),
                 GoRoute(
                   path: 'move/:id',
-                  builder: (_, s) => MoveScreen(id: s.pathParameters['id']!),
+                  builder: (_, s) => ExercisePage(catalogId: '$libraryPrefix${s.pathParameters['id']}'),
                 ),
                 GoRoute(
                   path: 'guide/:id',
-                  builder: (_, s) => GuideScreen(id: s.pathParameters['id']!),
+                  builder: (_, s) => ExercisePage(catalogId: s.pathParameters['id']!),
                 ),
                 GoRoute(
                   path: 'exercise/:id',
-                  builder: (_, s) => ExerciseDetailScreen(id: s.pathParameters['id']!),
+                  builder: (_, s) => ExercisePage.saved(rowId: s.pathParameters['id']!),
                 ),
               ],
             ),
@@ -214,12 +223,12 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
     GoRoute(
       path: '/learn/guide/:id',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (_, s) => GuideScreen(id: s.pathParameters['id']!, fromWorkout: true),
+      builder: (_, s) => ExercisePage(catalogId: s.pathParameters['id']!, fromWorkout: true),
     ),
     GoRoute(
       path: '/learn/move/:id',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (_, s) => MoveScreen(id: s.pathParameters['id']!, fromWorkout: true),
+      builder: (_, s) => ExercisePage(catalogId: '$libraryPrefix${s.pathParameters['id']}', fromWorkout: true),
     ),
   ],
 );
