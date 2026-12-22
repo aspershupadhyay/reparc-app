@@ -265,20 +265,30 @@ final heartProvider = FutureProvider.autoDispose.family<HeartSummary, int>((ref,
 
 /// Weight per day in kg: what the person logged, and the health store on
 /// days without an entry.
-final weightByDayProvider = FutureProvider.autoDispose.family<Map<DateTime, double>, int>((ref, days) async {
-  final today = ref.watch(todayProvider), from = addDays(today, -(days - 1));
+final weightByDayProvider = FutureProvider.autoDispose.family<Map<DateTime, double>, int>((ref, days) {
+  final today = ref.watch(todayProvider);
+  return ref.watch(weightBetweenProvider((addDays(today, -(days - 1)), today)).future);
+});
+
+/// The same, for any two days. Every page reads weight from here, so two
+/// pages never show different numbers for one day.
+final weightBetweenProvider = FutureProvider.autoDispose.family<Map<DateTime, double>, (DateTime, DateTime)>((
+  ref,
+  span,
+) async {
+  final (from, to) = span;
   final logged = await ref.watch(weightsProvider.future);
   final out = <DateTime, double>{};
   if (ref.watch(currentSettingsProvider.select((s) => s.health.contains(HealthFeature.weight.name)))) {
     try {
-      out.addAll(_byDate(await ref.watch(healthSourceProvider).dailyWeight(from, today)));
+      out.addAll(_byDate(await ref.watch(healthSourceProvider).dailyWeight(from, to)));
     } catch (_) {
       // The logged weights still show.
     }
   }
   for (final w in logged) {
     final day = parseDayKey(w.day);
-    if (day.isBefore(from) || day.isAfter(today)) continue;
+    if (day.isBefore(from) || day.isAfter(to)) continue;
     out[day] = w.unit == 'lb' ? w.value * 0.45359237 : w.value;
   }
   return Map.fromEntries(out.entries.toList()..sort((a, b) => a.key.compareTo(b.key)));

@@ -20,6 +20,7 @@ import '../../domain/nutrition.dart';
 import '../../health/health_service.dart';
 import '../../health/health_sync.dart';
 import 'connect.dart';
+import 'insight_data.dart';
 import 'parts.dart';
 
 /// The metrics with a drill-down page (owner request, 2026-11-09: "if user
@@ -86,16 +87,10 @@ final metricSeriesProvider = FutureProvider.autoDispose.family<Map<String, doubl
       }
     }
     if (metric == TrendMetric.weight) {
-      final all = await ref.watch(weightsProvider.future);
-      final out = <String, double>{};
-      for (final w in all) {
-        final day = parseDayKey(w.day);
-        if (day.isBefore(from) || day.isAfter(to)) continue;
-        // In the user's unit; the last reading of a day wins.
-        final kg = w.unit == 'lb' ? w.value * 0.45359237 : w.value;
-        out[w.day] = settings.loadUnit == 'lb' ? kg / 0.45359237 : kg;
-      }
-      return out;
+      final all = await ref.watch(weightBetweenProvider((from, to)).future);
+      return {
+        for (final e in all.entries) dayKey(e.key): settings.loadUnit == 'lb' ? e.value / 0.45359237 : e.value,
+      };
     }
     final s = await ref.watch(progressProvider((from, to)).future);
     switch (metric) {

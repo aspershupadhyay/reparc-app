@@ -7,10 +7,13 @@ import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
 import 'package:reparc/core/chalk.dart';
 import 'package:reparc/core/clock.dart';
+import 'package:reparc/data/body_repository.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/providers.dart';
 import 'package:reparc/data/settings_repository.dart';
 import 'package:reparc/domain/sleep.dart';
+import 'package:reparc/features/analytics/insight_data.dart';
+import 'package:reparc/features/analytics/metric_screen.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/health/health_service.dart';
 import 'package:reparc/health/live_steps.dart';
@@ -188,6 +191,36 @@ void main() {
     expect(find.text('4 of 4 nights reached 7 hours'), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
     await unmount(tester);
+  });
+
+  test('weight is the same number on every page: your own entry wins, and the health store fills the gaps', () async {
+    health.weights = {'2026-03-01': 71, '2026-03-02': 80};
+    final s = SettingsRepository(db);
+    await s.setHealth('weight', true);
+    await BodyRepository(db, () => DateTime(2026, 3, 2, 8)).addWeight(154, 'lb');
+    final box = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        clockProvider.overrideWithValue(() => DateTime(2026, 3, 2, 18)),
+        healthSourceProvider.overrideWithValue(health),
+      ],
+    );
+    addTearDown(box.dispose);
+    final from = DateTime(2026, 2, 24), to = DateTime(2026, 3, 2);
+    final keep = [
+      box.listen(settingsProvider, (_, _) {}),
+      box.listen(weightByDayProvider(7), (_, _) {}),
+      box.listen(metricSeriesProvider((TrendMetric.weight, from, to)), (_, _) {}),
+    ];
+    await box.read(settingsProvider.future);
+    final body = await box.read(weightByDayProvider(7).future);
+    final trend = await box.read(metricSeriesProvider((TrendMetric.weight, from, to)).future);
+    expect(body.values.map((v) => v.toStringAsFixed(1)), ['71.0', '69.9']);
+    expect(trend!.keys, ['2026-03-01', '2026-03-02']);
+    expect(trend.values, body.values);
+    for (final k in keep) {
+      k.close();
+    }
   });
 
   testWidgets('a health store that fails says so, and never shows zero', (tester) async {
