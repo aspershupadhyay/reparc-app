@@ -46,7 +46,7 @@ class LiveEnd extends ConsumerWidget {
     if (d == null) return ColoredBox(color: p.bg);
     final settings = ref.watch(currentSettingsProvider), library = ref.watch(libraryProvider).value;
     final sets = recordsOf(d), work = workingSets(sets), volume = volumeOf(sets);
-    final best = ref.watch(newBestsProvider(id));
+    final best = ref.watch(newBestsProvider(id)).value ?? const {};
     final done = [
       for (final e in d.exercises)
         if (e.completedSets > 0) e,
