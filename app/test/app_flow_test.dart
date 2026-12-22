@@ -186,7 +186,7 @@ void main() {
 
     // The sets scroll under the pinned clock panel.
     await tester.scrollUntilVisible(
-      find.widgetWithText(FilledButton, 'Finish workout'),
+      find.widgetWithText(TextButton, 'Finish workout'),
       300,
       scrollable: find
           .descendant(
@@ -195,7 +195,7 @@ void main() {
           )
           .first,
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Finish workout'));
+    await tester.tap(find.widgetWithText(TextButton, 'Finish workout'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Finish and save'));
     await tester.pumpAndSettle();

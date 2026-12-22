@@ -169,3 +169,36 @@ double contrast(Color a, Color b) {
 extension PaletteOf on BuildContext {
   Palette get pal => Theme.of(this).extension<Palette>()!;
 }
+
+/// Weight plates, in the colours lifters know from competition: red 25,
+/// blue 20, yellow 15, green 10 kg (blue 45, yellow 35, green 25 lb), white
+/// and steel for the small ones.
+///
+/// These draw a real object, not a status or a category (handbook 3.8), and
+/// only on the dark panel. The plates are always listed as text too, so no
+/// one has to know the colours.
+abstract final class PlateColors {
+  static const _red = Color(0xFFDB4A42);
+  static const _blue = Color(0xFF3F7FE8);
+  static const _yellow = Color(0xFFE9B93B);
+  static const _green = Color(0xFF3DA35D);
+  static const _white = Color(0xFFE8E8ED);
+  static const _steel = Color(0xFF9A9CA5);
+
+  static Color of(double weight, String unit) => switch ((unit, weight)) {
+    ('kg', 25) => _red,
+    ('kg', 20) || ('lb', 45) => _blue,
+    ('kg', 15) || ('lb', 35) => _yellow,
+    ('kg', 10) || ('lb', 25) => _green,
+    ('kg', 5) || ('lb', 10) => _white,
+    _ => _steel,
+  };
+
+  /// The bar, its collars, and a dumbbell's rubber heads.
+  static const steel = Color(0xFFC9CBD2);
+  static const collar = Color(0xFF85878F);
+  static const rubber = Color(0xFF3B3D43);
+  static const rubberEdge = Color(0xFF85878F);
+
+  static const all = [_red, _blue, _yellow, _green, _white, _steel, steel, collar, rubberEdge];
+}

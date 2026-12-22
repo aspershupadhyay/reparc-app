@@ -14,6 +14,7 @@ import '../../data/providers.dart';
 import '../../data/settings_repository.dart';
 import '../../data/workout_repository.dart';
 import '../../domain/guide.dart';
+import '../../domain/set_hints.dart';
 import 'lock_alerts.dart';
 import 'voice.dart';
 
@@ -59,6 +60,14 @@ class GuideState {
     pausedSec: pausedSec == null ? this.pausedSec : pausedSec(),
   );
 }
+
+/// The weight and reps on screen as a write to the record. A value that is
+/// not known is left as it is, never saved as zero.
+SetEntriesCompanion shownValues(SetHint v) => SetEntriesCompanion(
+  load: v.load == null ? const Value.absent() : Value(v.load),
+  loadUnit: v.load == null ? const Value.absent() : Value(v.unit),
+  reps: v.reps == null ? const Value.absent() : Value(v.reps),
+);
 
 /// The next set to do: the first set that is not done, in a non-skipped
 /// exercise, in session order.
@@ -379,10 +388,16 @@ class GuideController extends Notifier<GuideState> {
   /// Skips the rest and starts the next set now.
   Future<void> skipRest() => startSet();
 
-  /// "Set done" on the main button. Returns false when the tap came just
-  /// after the button changed, and nothing was done.
-  Future<bool> tapSetDone() async {
+  /// "Set done" on the main button. The user saw the weight and reps in
+  /// [shown] and confirmed them, so they are saved with the set. Returns
+  /// false when the tap came just after the button changed, and nothing was
+  /// done.
+  Future<bool> tapSetDone({SetHint shown = noHint}) async {
     if (_justChanged) return false;
+    final id = state.setId;
+    if (state.phase == GuidePhase.set && id != null && (shown.load != null || shown.reps != null)) {
+      await _repo.updateSet(id, shownValues(shown));
+    }
     await finishSet();
     return true;
   }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/clock.dart';
 import '../domain/meal_plan.dart';
+import '../domain/set_hints.dart';
 import 'analytics_repository.dart';
 import 'body_repository.dart';
 import 'data_controls.dart';
@@ -64,6 +65,12 @@ final sessionProvider = StreamProvider.autoDispose.family(
 final firstTimeProvider = FutureProvider.autoDispose.family<bool, String>(
   (ref, String exerciseId) async =>
       (await ref.watch(workoutRepoProvider).completedSets(exerciseId: exerciseId)).isEmpty,
+);
+
+/// What saved workouts say about one exercise: the last sets, the best set,
+/// and the best estimate. Null before the first saved set.
+final liftMemoryProvider = StreamProvider.autoDispose.family<LiftMemory?, String>(
+  (ref, String exerciseId) => ref.watch(workoutRepoProvider).watchExerciseHistory(exerciseId).map(LiftMemory.from),
 );
 
 final historyProvider = StreamProvider.autoDispose((ref) => ref.watch(workoutRepoProvider).watchHistory());

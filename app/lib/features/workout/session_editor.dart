@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/format.dart';
-import '../../core/motion.dart';
 import '../../core/palette.dart';
 import '../../core/theme.dart';
 import '../../core/tokens.dart';
@@ -24,6 +23,8 @@ import 'exercise_form.dart';
 import 'exercise_picker.dart';
 import '../../domain/guide.dart';
 import '../../domain/roadmap.dart' show plainEffort;
+import '../../domain/set_hints.dart';
+import '../../domain/strength.dart' show NextStep;
 import 'guide_controller.dart';
 
 /// Exercises and sets of one session. Used by the live workout and by the
@@ -130,12 +131,7 @@ class _WarmupFoldedState extends State<_WarmupFolded> {
             child: ExcludeSemantics(
               child: Row(
                 children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(color: p.energyStrong, shape: BoxShape.circle),
-                    child: Icon(LucideIcons.check, size: 16, color: p.on(p.energyStrong)),
-                  ),
+                  const DoneMark(done: true),
                   const SizedBox(width: Space.m),
                   Expanded(child: Text('Warm-up', style: t.titleSmall)),
                   Text('$n moves done', style: t.bodySmall),
@@ -180,17 +176,21 @@ class _CollapsibleState extends State<_Collapsible> {
       child: ExcludeSemantics(
         child: Row(
           children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(color: p.energyStrong, shape: BoxShape.circle),
-              child: Icon(LucideIcons.check, size: 16, color: p.on(p.energyStrong)),
-            ),
+            const DoneMark(done: true),
             const SizedBox(width: Space.m),
             Expanded(
               child: Text(v.exercise.name, style: t.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
-            Text('$n set${n == 1 ? '' : 's'} done', style: t.bodySmall),
+            const SizedBox(width: Space.s),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42),
+              child: Text(
+                doneText(v),
+                style: t.bodySmall?.tabular,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             const SizedBox(width: Space.s),
             Icon(LucideIcons.chevronDown, size: IconSizes.s, color: p.inkSoft),
           ],
@@ -198,6 +198,39 @@ class _CollapsibleState extends State<_Collapsible> {
       ),
     );
   }
+}
+
+/// Done or not: a filled green circle with a tick, or an empty one.
+class DoneMark extends StatelessWidget {
+  const DoneMark({super.key, required this.done});
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: done ? p.energyStrong : null,
+        shape: BoxShape.circle,
+        border: done ? null : Border.all(color: p.inkSoft, width: 1.5),
+      ),
+      child: done ? Icon(LucideIcons.check, size: 16, color: p.on(p.energyStrong)) : null,
+    );
+  }
+}
+
+/// What was done, in one line: "65 kg × 10, 8, 9", or "3 sets done" when
+/// no weight or reps were saved.
+String doneText(SessionExerciseView v) {
+  final work = [
+    for (final s in v.sets)
+      if (s.completed && s.setType != SetType.warmup) s,
+  ];
+  final text = lastTimeText(work, (x) => fmtNum(x, maxDecimals: 2));
+  final n = v.completedSets;
+  return text.isEmpty ? '$n set${n == 1 ? '' : 's'} done' : text;
 }
 
 enum _ExerciseAction { up, down, swap, replace, skip, edit, remove }
@@ -262,8 +295,37 @@ class _ExerciseCard extends ConsumerWidget {
     final settings = ref.watch(currentSettingsProvider);
     final skipped = view.item.skipped;
     final cols = SetColumns.of(view);
+    // Last time is a guide for today. A saved workout is a record, so it
+    // shows no suggestions from other days.
+    final memory = live ? ref.watch(liftMemoryProvider(view.item.exerciseId)).value : null;
+    final step = nextStepFor(memory, targetRangeFromNote(view.item.note));
+    final last = memory == null || cols != SetColumns.loadReps
+        ? ''
+        : lastTimeText(memory.last, (v) => fmtNum(v, maxDecimals: 2));
+    // The dock already shows last time for the exercise being done.
+    final focused =
+        live &&
+        ref.watch(
+          sessionProvider(sessionId).select((d) {
+            final v = d.value;
+            return v != null && nextSet(v)?.$1.item.id == view.item.id;
+          }),
+        );
+    final ramp = isWarmupMove(view) ? const <SetEntry>[] : view.sets.where((x) => x.setType == SetType.warmup).toList();
+    final rampDone = live && ramp.isNotEmpty && ramp.every((x) => x.completed);
+    Widget row(int i, SetEntry s) => SetRow(
+      key: ValueKey(s.id),
+      set: s,
+      number: view.sets.take(i + 1).where((x) => x.setType != SetType.warmup).length,
+      previous: i > 0 ? view.sets[i - 1] : null,
+      settings: settings,
+      sessionId: sessionId,
+      live: live,
+      cols: cols,
+      hint: hintFor(view, s, memory),
+    );
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.s, Space.m),
+      padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.s, Space.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -289,8 +351,26 @@ class _ExerciseCard extends ConsumerWidget {
                       ),
                     if (view.item.note case final note?)
                       Padding(
-                        padding: const EdgeInsets.only(top: Space.xs),
-                        child: NoteChips(note: note),
+                        padding: const EdgeInsets.only(top: 2),
+                        child: NoteLines(note: note),
+                      ),
+                    if (last.isNotEmpty && !skipped && !focused)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Last time $last',
+                          style: t.bodySmall?.tabular,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    if (step != null && step.step != NextStep.addReps && view.completedSets == ramp.length && !skipped)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          step.reason,
+                          style: t.bodySmall?.copyWith(color: context.pal.ink),
+                        ),
                       ),
                     if (live && !skipped)
                       _FirstTimeSetup(
@@ -327,19 +407,15 @@ class _ExerciseCard extends ConsumerWidget {
           ),
           if (!skipped) ...[
             if (view.sets.isNotEmpty) const SizedBox(height: Space.s),
-            for (final (i, s) in view.sets.indexed)
-              SetRow(
-                key: ValueKey(s.id),
-                set: s,
-                number: view.sets.take(i + 1).where((x) => x.setType != SetType.warmup).length,
-                previous: i > 0 ? view.sets[i - 1] : null,
-                settings: settings,
-                sessionId: sessionId,
-                live: live,
-                isNext: i == view.sets.indexWhere((x) => !x.completed),
-                cols: cols,
-                targetReps: rampUpReps(view, s) ?? targetRepsFromNote(view.item.note),
+            if (rampDone)
+              _RampFolded(
+                rows: [
+                  for (final (i, s) in view.sets.indexed)
+                    if (s.setType == SetType.warmup) row(i, s),
+                ],
               ),
+            for (final (i, s) in view.sets.indexed)
+              if (!(rampDone && s.setType == SetType.warmup)) row(i, s),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -380,16 +456,16 @@ class SetRow extends ConsumerStatefulWidget {
     required this.settings,
     required this.sessionId,
     required this.live,
-    this.isNext = false,
     this.cols = SetColumns.loadReps,
-    this.targetReps,
+    this.hint = noHint,
   });
 
   /// Which fields the row shows.
   final SetColumns cols;
 
-  /// Reps the plan aims for, shown as the hint when no set came before.
-  final int? targetReps;
+  /// Weight and reps shown as a suggestion in the empty fields: see
+  /// [hintFor].
+  final SetHint hint;
 
   final SetEntry set;
   final int number;
@@ -397,9 +473,6 @@ class SetRow extends ConsumerStatefulWidget {
   final AppSettings settings;
   final String sessionId;
   final bool live;
-
-  /// The first set that is not done. It offers "Same as last set".
-  final bool isNext;
 
   @override
   ConsumerState<SetRow> createState() => _SetRowState();
@@ -474,7 +547,9 @@ class _SetRowState extends ConsumerState<SetRow> {
     super.dispose();
   }
 
-  String get _unit => widget.set.loadUnit ?? widget.settings.loadUnit;
+  /// The unit of the saved weight, else of the suggestion while the field
+  /// is empty, else the user's setting.
+  String get _unit => widget.set.loadUnit ?? (_load.text.isEmpty ? widget.hint.unit : null) ?? widget.settings.loadUnit;
 
   void _save(SetEntriesCompanion c) {
     ref.read(workoutRepoProvider).updateSet(widget.set.id, c).catchError((Object _) {
@@ -531,49 +606,26 @@ class _SetRowState extends ConsumerState<SetRow> {
   }
 
   /// One-tap set (launch review Block 3): ticking a set with empty fields
-  /// saves the values shown as hints, the set before or the plan's target
-  /// reps, so ✓ means "I did what was planned". Only on the user's tap; a
-  /// set that ends on its timer saves nothing it was not given. A field
-  /// with no hint stays empty.
+  /// saves the values shown as hints, so ✓ means "I did what was planned".
+  /// Only on the user's tap; a set that ends on its timer saves nothing it
+  /// was not given. A field with no hint stays empty.
   Future<void> _fillFromHints() async {
     final s = widget.set;
-    final p = widget.previous;
+    final h = widget.hint;
     if (widget.cols == SetColumns.time) return;
+    final unit = _unit;
     final load = widget.cols == SetColumns.loadReps && s.load == null && parseDecimal(_load.text) == null
-        ? p?.load
+        ? h.load
         : null;
-    final reps = s.reps == null && parseWhole(_reps.text) == null ? (p?.reps ?? widget.targetReps) : null;
+    final reps = s.reps == null && parseWhole(_reps.text) == null ? h.reps : null;
     if (load == null && reps == null) return;
     if (load != null) _load.text = _num(load);
     if (reps != null) _reps.text = '$reps';
     try {
-      await ref
-          .read(workoutRepoProvider)
-          .updateSet(
-            s.id,
-            SetEntriesCompanion(
-              load: load == null ? const Value.absent() : Value(load),
-              loadUnit: load == null ? const Value.absent() : Value(p?.loadUnit ?? _unit),
-              reps: reps == null ? const Value.absent() : Value(reps),
-            ),
-          );
+      await ref.read(workoutRepoProvider).updateSet(s.id, shownValues((load: load, unit: h.unit ?? unit, reps: reps)));
     } catch (_) {
       if (mounted) showMessage(context, 'Not saved. Try again.');
     }
-  }
-
-  /// Fills load and reps from the last set, on the user's tap. The set is
-  /// not marked done (handbook 4.5).
-  void _sameAsLast(SetEntry p) {
-    if (p.load != null) _load.text = _num(p.load);
-    if (p.reps != null) _reps.text = '${p.reps}';
-    _save(
-      SetEntriesCompanion(
-        load: p.load == null ? const Value.absent() : Value(p.load),
-        loadUnit: p.load == null ? const Value.absent() : Value(p.loadUnit ?? _unit),
-        reps: p.reps == null ? const Value.absent() : Value(p.reps),
-      ),
-    );
   }
 
   @override
@@ -613,183 +665,205 @@ class _SetRowState extends ConsumerState<SetRow> {
             ),
       suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
       errorText: error,
-      filled: true,
-      fillColor: done ? pal.surface : pal.surfaceAlt,
+      // A done set reads as plain text; an open one as a field to fill.
+      filled: !done,
+      fillColor: pal.surfaceAlt,
+      enabledBorder: done ? InputBorder.none : null,
     );
-    final canCopy =
-        widget.isNext && !done && p != null && (p.load != null || p.reps != null) && s.load == null && s.reps == null;
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.xs, right: Space.s),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          AnimatedContainer(
-            duration: motionOf(context, Motion.quick),
-            curve: Motion.change,
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            decoration: BoxDecoration(
-              color: done ? pal.energyStrong.withValues(alpha: 0.12) : Colors.transparent,
+          Semantics(
+            button: true,
+            label:
+                '${warm ? 'Warm-up set' : 'Set ${widget.number}'}, ${s.setType.label}${now ? ', timing now' : ''}. Open set details',
+            excludeSemantics: true,
+            child: InkWell(
               borderRadius: Radii.small,
-              border: Border.all(
-                color: now ? pal.brand : (done ? pal.energyStrong.withValues(alpha: 0.5) : Colors.transparent),
-                width: now ? 2 : 1,
-              ),
-            ),
-            child: Row(
-              children: [
-                Semantics(
-                  button: true,
-                  label:
-                      '${warm ? 'Warm-up set' : 'Set ${widget.number}'}, ${s.setType.label}${now ? ', timing now' : ''}. Open set details',
-                  excludeSemantics: true,
-                  child: InkWell(
-                    borderRadius: Radii.small,
-                    onTap: () => showSetDetails(context, s, widget.settings),
-                    child: SizedBox(
-                      width: 40,
-                      height: 48,
-                      child: Center(
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: warm ? pal.orangeSoft : (now ? pal.brand : pal.surfaceAlt),
-                            shape: BoxShape.circle,
+              onTap: () => showSetDetails(context, s, widget.settings),
+              child: SizedBox(
+                width: 40,
+                height: 48,
+                child: Center(
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: now ? pal.brand : null,
+                      shape: BoxShape.circle,
+                    ),
+                    // A warm-up set shows a flame, not a "W" that new
+                    // lifters cannot read (launch review, plain words).
+                    child: warm
+                        ? Icon(LucideIcons.flame, size: 16, color: now ? pal.onBrand : pal.inkSoft)
+                        : Text(
+                            '${widget.number}',
+                            style: t.labelMedium?.tabular.copyWith(
+                              color: now ? pal.onBrand : pal.inkSoft,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                          // A warm-up set shows a flame, not a "W" that new
-                          // lifters cannot read (launch review, plain words).
-                          child: warm
-                              ? Icon(LucideIcons.flame, size: 16, color: now ? pal.onBrand : pal.orange)
-                              : Text(
-                                  '${widget.number}',
-                                  style: t.labelMedium?.tabular.copyWith(
-                                    color: now ? pal.onBrand : pal.ink,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ),
                   ),
                 ),
-                const SizedBox(width: Space.xs),
-                if (widget.cols == SetColumns.loadReps) ...[
-                  Expanded(
-                    child: Semantics(
-                      label: '${warm ? 'Warm-up set' : 'Set ${widget.number}'} weight in $_unit',
-                      child: TextField(
-                        controller: _load,
-                        focusNode: _loadFocus,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        textInputAction: TextInputAction.next,
-                        style: t.bodyLarge?.tabular,
-                        onChanged: _onLoad,
-                        decoration: field(
-                          hint: done || p?.load == null ? null : _num(p!.load),
-                          suffix: _unit,
-                          error: _loadError,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: Space.xs),
-                ],
-                if (widget.cols != SetColumns.time)
-                  Expanded(
-                    child: Semantics(
-                      label: '${warm ? 'Warm-up set' : 'Set ${widget.number}'} reps',
-                      child: TextField(
-                        controller: _reps,
-                        focusNode: _repsFocus,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.next,
-                        style: t.bodyLarge?.tabular,
-                        onChanged: _onReps,
-                        // A done set shows only what was saved, never a guess.
-                        decoration: field(
-                          hint: done ? null : (p?.reps ?? widget.targetReps)?.toString(),
-                          suffix: 'reps',
-                          error: _repsError,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (widget.cols == SetColumns.time)
-                  Expanded(
-                    child: Semantics(
-                      label: '${warm ? 'Warm-up set' : 'Set ${widget.number}'} time',
-                      child: TextField(
-                        controller: _time,
-                        focusNode: _timeFocus,
-                        keyboardType: TextInputType.datetime,
-                        style: t.bodyLarge?.tabular,
-                        onChanged: _onTime,
-                        decoration: field(hint: done ? null : timeHint, error: _timeError),
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: Space.xs),
-                Semantics(
-                  label: warm ? 'Warm-up set complete' : 'Set ${widget.number} complete',
-                  checked: done,
-                  button: true,
-                  excludeSemantics: true,
-                  child: IconButton(
-                    onPressed: _toggleDone,
-                    tooltip: done ? 'Mark set not complete' : 'Mark set complete',
-                    // Done is a status, not an action: a tinted circle with a
-                    // green tick, so it does not compete with "Skip rest" or
-                    // the next set (visual review, 2026-10-09).
-                    style: IconButton.styleFrom(
-                      backgroundColor: done ? pal.energyStrong.withValues(alpha: 0.2) : pal.surface,
-                      side: BorderSide(color: done ? pal.energyStrong : pal.inkSoft, width: 1.5),
-                    ),
-                    icon: Icon(LucideIcons.check, color: done ? pal.energyStrong : pal.inkSoft),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-          if (canCopy)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => _sameAsLast(p),
-                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                icon: const Icon(LucideIcons.copy, size: 16),
-                label: Text(
-                  'Same as last set: ${[if (p.load != null) '${_num(p.load)} ${p.loadUnit ?? _unit}', if (p.reps != null) '${p.reps} reps'].join(' × ')}',
+          const SizedBox(width: Space.xs),
+          if (widget.cols == SetColumns.loadReps) ...[
+            Expanded(
+              child: Semantics(
+                label: '${warm ? 'Warm-up set' : 'Set ${widget.number}'} weight in $_unit',
+                child: TextField(
+                  controller: _load,
+                  focusNode: _loadFocus,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.next,
+                  // The number sits next to its unit, so columns line up.
+                  textAlign: TextAlign.end,
+                  style: t.bodyLarge?.tabular,
+                  onChanged: _onLoad,
+                  decoration: field(
+                    hint: done || widget.hint.load == null ? null : _num(widget.hint.load),
+                    suffix: _unit,
+                    error: _loadError,
+                  ),
                 ),
               ),
             ),
+            const SizedBox(width: Space.xs),
+          ],
+          if (widget.cols != SetColumns.time)
+            Expanded(
+              child: Semantics(
+                label: '${warm ? 'Warm-up set' : 'Set ${widget.number}'} reps',
+                child: TextField(
+                  controller: _reps,
+                  focusNode: _repsFocus,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  textAlign: TextAlign.end,
+                  style: t.bodyLarge?.tabular,
+                  onChanged: _onReps,
+                  // A done set shows only what was saved, never a guess.
+                  decoration: field(
+                    hint: done ? null : widget.hint.reps?.toString(),
+                    suffix: 'reps',
+                    error: _repsError,
+                  ),
+                ),
+              ),
+            ),
+          if (widget.cols == SetColumns.time)
+            Expanded(
+              child: Semantics(
+                label: '${warm ? 'Warm-up set' : 'Set ${widget.number}'} time',
+                child: TextField(
+                  controller: _time,
+                  focusNode: _timeFocus,
+                  keyboardType: TextInputType.datetime,
+                  style: t.bodyLarge?.tabular,
+                  onChanged: _onTime,
+                  decoration: field(hint: done ? null : timeHint, error: _timeError),
+                ),
+              ),
+            ),
+          const SizedBox(width: Space.xs),
+          Semantics(
+            label: warm ? 'Warm-up set complete' : 'Set ${widget.number} complete',
+            checked: done,
+            button: true,
+            excludeSemantics: true,
+            child: IconButton(
+              onPressed: _toggleDone,
+              tooltip: done ? 'Mark set not complete' : 'Mark set complete',
+              // Done is a status, not an action: the same small mark as a
+              // finished exercise, never as loud as the main button.
+              icon: DoneMark(done: done),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// An exercise note as a few quiet chips: "2 × 8–12", "1:15 min rest",
-/// "Stop when 3 more would be hard", then any coaching cue as one short line. The ramp-up
-/// line is left out: the ramp-up rows and the clock already show it.
-class NoteChips extends StatelessWidget {
-  const NoteChips({super.key, required this.note});
+/// The finished ramp-up sets of a lift, as one line. Tap it to see them.
+class _RampFolded extends StatefulWidget {
+  const _RampFolded({required this.rows});
+  final List<Widget> rows;
+
+  @override
+  State<_RampFolded> createState() => _RampFoldedState();
+}
+
+class _RampFoldedState extends State<_RampFolded> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final t = Theme.of(context).textTheme;
+    final n = widget.rows.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          expanded: _open,
+          label: 'Ramp-up done, $n set${n == 1 ? '' : 's'}',
+          excludeSemantics: true,
+          child: InkWell(
+            borderRadius: Radii.small,
+            onTap: () => setState(() => _open = !_open),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: minTarget),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    child: Icon(LucideIcons.flame, size: 16, color: p.inkSoft),
+                  ),
+                  const SizedBox(width: Space.m),
+                  Expanded(
+                    child: Text(
+                      'Ramp-up · $n set${n == 1 ? '' : 's'} done',
+                      style: t.bodyMedium?.copyWith(color: p.inkSoft),
+                    ),
+                  ),
+                  Icon(_open ? LucideIcons.chevronUp : LucideIcons.chevronDown, size: IconSizes.s, color: p.inkSoft),
+                  const SizedBox(width: Space.xl),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_open) ...widget.rows,
+      ],
+    );
+  }
+}
+
+/// An exercise note as plain lines: "3 × 8–12 · 2 min rest", then any
+/// effort or coaching cue. The ramp-up line is left out: the ramp-up rows
+/// and the dials already show it.
+class NoteLines extends StatelessWidget {
+  const NoteLines({super.key, required this.note});
   final String note;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final p = context.pal;
-    final chips = <String>[];
+    final facts = <String>[];
     final cues = <String>[];
     for (final line in note.split('\n')) {
       if (line.startsWith('Ramp-up sets first:')) continue;
-      final parts = line.replaceFirst('Target: ', '').split(' · ');
-      for (final raw in parts) {
+      for (final raw in line.replaceFirst('Target: ', '').split(' · ')) {
         if (raw == 'Warm-up') continue;
         final part = plainEffort(raw);
-        // Short facts are chips; a sentence is a cue.
-        (part.length <= 16 && !part.endsWith('.') ? chips : cues).add(part);
+        // Short facts share a line; a sentence is a cue.
+        (part.length <= 16 && !part.endsWith('.') ? facts : cues).add(part);
       }
     }
     return Semantics(
@@ -798,24 +872,8 @@ class NoteChips extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (chips.isNotEmpty)
-            Wrap(
-              spacing: Space.xs,
-              runSpacing: Space.xs,
-              children: [
-                for (final c in chips)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 2),
-                    decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.small),
-                    child: Text(c, style: t.labelSmall?.copyWith(color: p.inkSoft)),
-                  ),
-              ],
-            ),
-          if (cues.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.xs),
-              child: Text(cues.join(' '), style: t.bodySmall?.copyWith(color: p.inkSoft)),
-            ),
+          if (facts.isNotEmpty) Text(metaLine(facts), style: t.bodySmall?.tabular),
+          if (cues.isNotEmpty) Text(cues.join(' '), style: t.bodySmall),
         ],
       ),
     );

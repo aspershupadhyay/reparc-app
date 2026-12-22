@@ -4,6 +4,15 @@ import 'package:reparc/core/palette.dart';
 /// Calculated contrast for the main text pairs. A rendered review on
 /// devices is still required (handbook 3.8).
 void main() {
+  test('plates and the bar meet 3:1 on both dark panels, and none is the error red', () {
+    for (final p in [Palette.light, Palette.dark]) {
+      for (final c in PlateColors.all) {
+        expect(contrast(c, p.panel), greaterThanOrEqualTo(3), reason: '$c on ${p.panel}');
+        expect(c, isNot(p.error));
+      }
+    }
+  });
+
   for (final (name, p) in [('light', Palette.light), ('dark', Palette.dark)]) {
     test('$name text pairs meet 4.5:1', () {
       for (final bg in [p.bg, p.surface, p.surfaceAlt]) {

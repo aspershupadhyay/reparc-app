@@ -4,24 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/clock.dart';
-import '../../core/format.dart';
 import '../../core/palette.dart';
-import '../../core/theme.dart';
 import '../../core/tokens.dart';
 import '../../core/widgets.dart';
-import '../../data/database.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/workout_repository.dart';
-import '../../domain/session_time.dart';
 import 'guide_controller.dart';
 import 'record_moment.dart';
-import 'session_clock.dart';
-import 'guided_header.dart';
+import 'live_stage.dart';
 import 'session_editor.dart';
+import 'set_dock.dart';
 
 /// Focused full-screen workout (handbook 3.1 and 3.4).
 ///
@@ -34,67 +28,56 @@ class LiveSessionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(sessionProvider(id));
+    final d = detail.value;
+    final live = d != null && d.session.status.isLive;
     return Scaffold(
       body: AsyncBody(
         value: detail,
         builder: (d) {
           if (d == null) {
-            return _Gone(message: 'This workout was deleted.');
+            return const _Gone(message: 'This workout was deleted.');
           }
           if (!d.session.status.isLive) {
             return _Gone(message: 'This workout is saved.', sessionId: id);
           }
-          final list = [
-            SessionExerciseList(detail: d, live: true),
-            const SizedBox(height: Space.xl),
-            FilledButton.icon(
-              // A calm ending: the ink colour, not training lime.
-              style: FilledButton.styleFrom(backgroundColor: context.pal.ink, foregroundColor: context.pal.bg),
-              onPressed: () => _finish(context, ref, d),
-              icon: const Icon(LucideIcons.flag, size: IconSizes.s),
-              label: const Text('Finish workout'),
-            ),
-          ];
-          if (ref.watch(currentSettingsProvider).guideOn) {
-            // The ring clock opens at the top and folds to a slim row as the
-            // sets scroll up, so it is always in view.
-            final mq = MediaQuery.of(context);
-            return CustomScrollView(
-              slivers: [
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: GuidedHeaderDelegate(
-                    detail: d,
-                    top: mq.padding.top,
-                    textScale: mq.textScaler.scale(1),
-                    width: mq.size.width,
-                  ),
+          final mq = MediaQuery.of(context);
+          // The clock and the bar stay pinned and fold to a slim row as the
+          // sets scroll up, so the time is always in view.
+          return CustomScrollView(
+            slivers: [
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: LiveStageDelegate(
+                  detail: d,
+                  top: mq.padding.top,
+                  textScale: mq.textScaler.scale(1),
+                  size: mq.size,
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xxl),
-                  sliver: SliverList.list(children: list),
-                ),
-              ],
-            );
-          }
-          // Without the guide: the panel with the clock stays at the top; the
-          // sets scroll under it.
-          return Column(
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.62),
-                child: SingleChildScrollView(child: _Hero(detail: d)),
               ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xxl),
-                  children: list,
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xxl),
+                sliver: SliverList.list(
+                  children: [
+                    SessionExerciseList(detail: d, live: true),
+                    // When every set is done, the main button finishes the
+                    // workout. Before that, ending early is a quiet choice.
+                    if (d.exercises.isEmpty || nextSet(d) != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.s),
+                        child: TextButton(
+                          style: TextButton.styleFrom(foregroundColor: context.pal.ink),
+                          onPressed: () => _finish(context, ref, d),
+                          child: const Text('Finish workout'),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
           );
         },
       ),
+      bottomNavigationBar: live ? SetDock(detail: d, onFinish: () => _finish(context, ref, d)) : null,
     );
   }
 
@@ -168,196 +151,6 @@ class _Gone extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Ink panel with the workout clocks and controls.
-class _Hero extends ConsumerWidget {
-  const _Hero({required this.detail});
-  final SessionDetail detail;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = Theme.of(context).textTheme;
-    final s = detail.session;
-    final paused = s.status == SessionStatus.paused;
-    final repo = ref.read(workoutRepoProvider);
-    final onInk = t.bodySmall?.copyWith(color: context.pal.onPanelSoft);
-    return Container(
-      decoration: BoxDecoration(
-        color: context.pal.panel,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(Radii.l)),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.l, Space.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Leave screen. The workout keeps running.',
-                    onPressed: () => context.canPop() ? context.pop() : context.go('/workout'),
-                    icon: Icon(LucideIcons.chevronDown, color: context.pal.onPanel),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      label: 'Workout name ${s.name}. Rename',
-                      excludeSemantics: true,
-                      child: InkWell(
-                        borderRadius: Radii.small,
-                        onTap: () async {
-                          final name = await promptText(
-                            context,
-                            title: 'Rename workout',
-                            label: 'Name',
-                            initial: s.name,
-                          );
-                          if (name != null && context.mounted) {
-                            await guardedWrite(context, () => repo.renameSession(s.id, name));
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: Space.xs),
-                          child: Text(
-                            s.name,
-                            style: t.titleMedium?.copyWith(color: context.pal.onPanel),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton.filled(
-                    tooltip: paused ? 'Continue workout' : 'Pause workout',
-                    style: IconButton.styleFrom(
-                      backgroundColor: context.pal.energy,
-                      foregroundColor: context.pal.onEnergy,
-                    ),
-                    onPressed: () =>
-                        guardedWrite(context, () => ref.read(guideProvider.notifier).setPaused(s.id, !paused)),
-                    icon: Icon(paused ? LucideIcons.play : LucideIcons.pause),
-                  ),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: Space.m),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(height: Space.s),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(paused ? 'Paused' : 'Elapsed', style: onInk),
-                    ),
-                    SessionClock(
-                      sessionId: s.id,
-                      style: t.displayLarge!.copyWith(color: context.pal.energy).tabular,
-                    ),
-                    SizedBox(height: Space.l),
-                    Row(
-                      children: [
-                        Expanded(child: _RestValue(session: s)),
-                        Expanded(child: _SetsDone(detail: detail)),
-                      ],
-                    ),
-                    const SizedBox(height: Space.m),
-                    _RestControls(session: s),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RestValue extends ConsumerWidget {
-  const _RestValue({required this.session});
-  final WorkoutSession session;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final clock = ref.watch(clockProvider);
-    if (session.restStartedAt == null) {
-      return Metric(label: 'Rest', value: 'Off', color: context.pal.onPanel, labelColor: context.pal.onPanelSoft);
-    }
-    return Ticker1s(
-      builder: (_) {
-        final r = restRemaining(
-          restStartedAt: session.restStartedAt,
-          restTargetSec: session.restTargetSec,
-          // A pause also pauses the rest.
-          now: session.pausedAt ?? clock().toUtc(),
-        )!;
-        final over = r.isNegative || r == Duration.zero;
-        return Metric(
-          label: over ? 'Rest over by' : 'Rest left',
-          value: fmtClock(r.abs()),
-          semanticValue: speakDuration(r.abs()),
-          color: over ? context.pal.orange : context.pal.onPanel,
-          labelColor: context.pal.onPanelSoft,
-        );
-      },
-    );
-  }
-}
-
-class _SetsDone extends StatelessWidget {
-  const _SetsDone({required this.detail});
-  final SessionDetail detail;
-
-  @override
-  Widget build(BuildContext context) => Metric(
-    label: 'Sets done',
-    value: '${detail.completedSets} / ${detail.totalSets}',
-    semanticValue: '${detail.completedSets} of ${detail.totalSets}',
-    color: context.pal.onPanel,
-    labelColor: context.pal.onPanelSoft,
-  );
-}
-
-class _RestControls extends ConsumerWidget {
-  const _RestControls({required this.session});
-  final WorkoutSession session;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final repo = ref.read(workoutRepoProvider);
-    final running = session.restStartedAt != null;
-    final chipStyle = Theme.of(context).textTheme.labelMedium;
-    Widget chip(String label, VoidCallback onTap) => ActionChip(
-      label: Text(label),
-      backgroundColor: context.pal.panelRaised,
-      side: BorderSide(color: context.pal.panelRaised),
-      labelStyle: chipStyle?.copyWith(color: context.pal.onPanel),
-      onPressed: onTap,
-    );
-    return Wrap(
-      spacing: Space.s,
-      runSpacing: Space.s,
-      children: running
-          ? [
-              chip('Stop rest', () => guardedWrite(context, () => repo.stopRest(session.id))),
-              chip('+30 s', () {
-                final target = (session.restTargetSec ?? 0) + 30;
-                guardedWrite(context, () => repo.setRestTarget(session.id, target));
-              }),
-            ]
-          : [
-              for (final sec in const [60, 90, 120, 180])
-                chip(
-                  'Rest ${sec < 120 ? '$sec s' : '${sec ~/ 60} min'}',
-                  () => guardedWrite(context, () => repo.startRest(session.id, sec)),
-                ),
-            ],
     );
   }
 }

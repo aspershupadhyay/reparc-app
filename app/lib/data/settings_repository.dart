@@ -1,4 +1,5 @@
 import '../domain/guide.dart';
+import '../domain/plates.dart';
 import '../domain/targets.dart';
 import 'database.dart';
 import 'models.dart';
@@ -37,7 +38,24 @@ class AppSettings {
     this.warmupSec,
     this.warmupRestSec,
     this.loadStyle = LoadStyle.same,
+    this.bars = const {},
+    this.platesOff = const {},
   });
+
+  /// The user's bar weights, by "barbell.kg", "ezBar.lb", and so on. A bar
+  /// that is not set uses the usual weight (handbook 4.15).
+  final Map<String, double> bars;
+
+  /// Plates the user's gym does not have, by unit.
+  final Map<String, Set<double>> platesOff;
+
+  double barFor(LoadKind kind, String unit) => bars['${kind.name}.$unit'] ?? defaultBar(kind, unit);
+
+  /// The plates to load with, heaviest first.
+  List<double> platesFor(String unit) => [
+    for (final p in plateSets[unit] ?? const <double>[])
+      if (!(platesOff[unit]?.contains(p) ?? false)) p,
+  ];
 
   /// Guided workout: set and rest timers that run on their own (handbook
   /// 4.13). On unless the user turns it off.
@@ -200,6 +218,15 @@ class AppSettings {
     warmupSec: int.tryParse(m['guide.warmupSec'] ?? ''),
     warmupRestSec: int.tryParse(m['guide.warmupRestSec'] ?? ''),
     loadStyle: m['guide.loadStyle'] == 'pyramid' ? LoadStyle.pyramid : LoadStyle.same,
+    bars: {
+      for (final e in m.entries)
+        if (e.key.startsWith('bar.'))
+          if (double.tryParse(e.value) case final w? when w > 0) e.key.substring(4): w,
+    },
+    platesOff: {
+      for (final u in Units.loadUnits)
+        if (m['plates.off.$u'] case final v?) u: {...v.split(',').map(double.tryParse).nonNulls},
+    },
   );
 }
 
@@ -278,5 +305,9 @@ class SettingsRepository {
   Future<void> setSetSec(int? sec) => set('guide.setSec', sec?.toString());
   Future<void> setWarmupSec(int? sec) => set('guide.warmupSec', sec?.toString());
   Future<void> setWarmupRestSec(int? sec) => set('guide.warmupRestSec', sec?.toString());
+  Future<void> setBar(LoadKind kind, String unit, double weight) =>
+      set('bar.${kind.name}.$unit', weight == defaultBar(kind, unit) ? null : '$weight');
+  Future<void> setPlatesOff(String unit, Set<double> off) =>
+      set('plates.off.$unit', off.isEmpty ? null : off.join(','));
   Future<void> setLoadStyle(LoadStyle s) => set('guide.loadStyle', s == LoadStyle.same ? null : s.name);
 }

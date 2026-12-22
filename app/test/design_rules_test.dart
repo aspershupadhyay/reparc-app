@@ -77,7 +77,6 @@ const rawColourFiles = {
 /// Files allowed a gradient: they draw data or a photo fade, not decoration.
 const gradientFiles = {
   'lib/features/exercises/library_screen.dart',
-  'lib/features/workout/guided_header.dart',
   'lib/features/workout/ring_clock.dart',
   // Shading of the 3D body, not decoration.
   'lib/features/exercises/body3d/body_map_3d.dart',
