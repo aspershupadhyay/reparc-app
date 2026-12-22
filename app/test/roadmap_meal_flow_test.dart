@@ -16,7 +16,7 @@ import 'package:reparc/domain/targets.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/features/me/ai_file_screen.dart';
 import 'package:reparc/mcp/reparc_tools.dart';
-import 'package:reparc/features/workout/roadmap_screens.dart';
+import 'package:reparc/features/workout/plans.dart';
 
 import 'app_flow_test.dart' show unmount;
 import 'helpers.dart';
@@ -61,7 +61,7 @@ void main() {
     }
     await unmount(tester);
     await pumpApp(tester, at: '/workout/plan/new?goal=calisthenics');
-    final builder = find.descendant(of: find.byType(RoadmapBuilderScreen), matching: find.byType(Scrollable)).first;
+    final builder = find.descendant(of: find.byType(PlanBuilderScreen), matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.text('Your week'), 100, scrollable: builder);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Home, no weights', skipOffstage: false));

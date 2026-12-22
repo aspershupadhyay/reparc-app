@@ -467,7 +467,7 @@ class ReparcTools {
     if (on.isEmpty) {
       return ToolResult({
         'source': health.platformName,
-        'note': 'The owner has not connected any health data type in RepArc → Me → Health apps.',
+        'note': 'The owner has not connected any health data type in RepArc → Me → Health.',
       });
     }
     final steps = on.contains(HealthFeature.steps) ? await health.dailySteps(from, to) : null;

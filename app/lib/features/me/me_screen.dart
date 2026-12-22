@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,7 @@ import '../../domain/targets.dart';
 import '../../health/health_service.dart';
 import '../../updates/update_controller.dart';
 import '../exercises/body3d/clay_body.dart';
+import '../workout/plans.dart';
 import '../workout/plate_coin.dart';
 import 'me_parts.dart';
 
@@ -283,12 +285,22 @@ class _Plan extends ConsumerWidget {
 
   static const _note = 'Another answer opens the plan builder. The plan you follow now stays saved.';
 
-  /// The builder reads the goal. The level and the days go along for it.
-  static void _build(BuildContext context, {RoadmapGoal? goal, RoadmapLevel? level, int? days}) => context.go(
-    Uri(
-      path: '/workout/plan/new',
-      queryParameters: {'goal': ?goal?.name, 'level': ?level?.name, if (days != null) 'days': '$days'},
-    ).toString(),
+  /// Opens the builder with the answers of [from], and the new one.
+  static void _build(
+    BuildContext context,
+    ProgramPlan? from, {
+    RoadmapGoal? goal,
+    RoadmapLevel? level,
+    int? days,
+    List<FocusArea>? focus,
+  }) => context.go(
+    PlanBuilderScreen.path(
+      goal: goal ?? from?.goal,
+      level: level ?? from?.level,
+      days: days ?? from?.days.length,
+      setup: from?.setup,
+      focus: focus ?? from?.focus ?? const [],
+    ),
   );
 
   @override
@@ -315,7 +327,7 @@ class _Plan extends ConsumerWidget {
         answer: goalAnswer,
       );
       if (got == null || got.$1 == plan?.goal || !context.mounted) return;
-      _build(context, goal: got.$1, level: plan?.level, days: plan?.days.length);
+      _build(context, plan, goal: got.$1);
     }
 
     if (saved == null || plan == null) {
@@ -333,16 +345,22 @@ class _Plan extends ConsumerWidget {
         answer: levelAnswer,
       );
       if (got == null || got.$1 == plan.level || !context.mounted) return;
-      _build(context, goal: plan.goal, level: got.$1, days: plan.days.length);
+      _build(context, plan, level: got.$1);
     }
 
     Future<void> days() async {
       final got = await showAppSheet<List<int>>(context, (_) => _DaysSheet(plan: plan));
       if (got == null || !context.mounted) return;
       if (got.length != plan.days.length) {
-        return _build(context, goal: plan.goal, level: plan.level, days: got.length);
+        return _build(context, plan, days: got.length);
       }
       await guardedWrite(context, () => ref.read(programRepoProvider).save(saved.id, plan.copyWith(weekdays: got)));
+    }
+
+    Future<void> focus() async {
+      final got = await showAppSheet<List<FocusArea>>(context, (_) => _FocusSheet(focus: plan.focus));
+      if (got == null || !context.mounted || setEquals(got.toSet(), plan.focus.toSet())) return;
+      _build(context, plan, focus: got);
     }
 
     final sorted = [...plan.weekdays]..sort();
@@ -367,9 +385,46 @@ class _Plan extends ConsumerWidget {
           title: 'Experience',
           value: plan.level == null ? 'Not set' : levelAnswer(plan.level!).title,
           chevron: true,
-          last: true,
+          last: plan.goal == null,
           onTap: level,
         ),
+        // A plan of the user's own has no goal to build the extra work into.
+        if (plan.goal != null)
+          LineRow(
+            title: 'Extra work for',
+            value: plan.focus.isEmpty ? 'Nothing extra' : plan.focus.map((f) => f.label).join(', '),
+            chevron: true,
+            last: true,
+            onTap: focus,
+          ),
+      ],
+    );
+  }
+}
+
+/// The parts of the body that get extra work.
+class _FocusSheet extends StatefulWidget {
+  const _FocusSheet({required this.focus});
+  final List<FocusArea> focus;
+
+  @override
+  State<_FocusSheet> createState() => _FocusSheetState();
+}
+
+class _FocusSheetState extends State<_FocusSheet> {
+  late List<FocusArea> _on = widget.focus;
+
+  @override
+  Widget build(BuildContext context) {
+    final same = setEquals(_on.toSet(), widget.focus.toSet());
+    return SheetBody(
+      title: 'Extra work for',
+      children: [
+        Text(_Plan._note, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: Space.l),
+        FocusPicks(focus: _on, onChanged: (f) => setState(() => _on = f)),
+        const SizedBox(height: Space.xl),
+        FilledButton(onPressed: same ? null : () => Navigator.pop(context, _on), child: const Text('See the plan')),
       ],
     );
   }

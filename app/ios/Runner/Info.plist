@@ -40,7 +40,7 @@
 	<key>NSMotionUsageDescription</key>
 	<string>RepArc counts your steps live while it is open, if you turn on Live steps, and notices when you are in a vehicle so those steps are not counted. Nothing is sent anywhere.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Reparc writes only what you switch on in Me → Health apps: workouts you finish and meals you mark as eaten.</string>
+	<string>RepArc writes only what you switch on in Me → Health: workouts you finish and meals you mark as eaten.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>When you turn on AI access over Wi-Fi, AI apps on a computer on the same network connect to Reparc on this iPhone.</string>
 	<key>LSApplicationQueriesSchemes</key>

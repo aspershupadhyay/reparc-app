@@ -24,9 +24,8 @@ import 'package:reparc/domain/plates.dart';
 import 'package:reparc/domain/roadmap.dart';
 import 'package:reparc/domain/targets.dart';
 import 'package:reparc/features/exercises/library/library.dart';
-import 'package:reparc/features/me/me_parts.dart';
 import 'package:reparc/features/me/privacy_screen.dart';
-import 'package:reparc/features/workout/roadmap_screens.dart';
+import 'package:reparc/features/workout/plans.dart';
 import 'package:reparc/health/health_service.dart';
 import 'package:reparc/health/live_steps.dart';
 import 'package:reparc/updates/update_controller.dart';
@@ -246,7 +245,7 @@ void main() {
       await tap(tester, row('Goal').first);
       expect(find.textContaining('stays saved'), findsOneWidget, reason: 'It says so before the tap');
       await tap(tester, find.widgetWithText(PickRow, 'Get stronger'));
-      expect(find.byType(RoadmapBuilderScreen), findsOneWidget);
+      expect(find.byType(PlanBuilderScreen), findsOneWidget);
       expect(await plans(tester), before);
       await unmount(tester);
     });
@@ -256,7 +255,7 @@ void main() {
       final before = await plans(tester);
       await tap(tester, row('Experience'));
       await tap(tester, find.widgetWithText(PickRow, 'Some experience'));
-      expect(find.byType(RoadmapBuilderScreen), findsNothing);
+      expect(find.byType(PlanBuilderScreen), findsNothing);
       expect(await plans(tester), before);
       await unmount(tester);
     });
@@ -290,7 +289,7 @@ void main() {
       await open();
       await day(off.last);
       await tap(tester, find.text('Build a 5 day plan'));
-      expect(find.byType(RoadmapBuilderScreen), findsOneWidget);
+      expect(find.byType(PlanBuilderScreen), findsOneWidget);
       expect(await plans(tester), hasLength(before.length));
       expect((await plan()).weekdays, moved.weekdays);
       await unmount(tester);

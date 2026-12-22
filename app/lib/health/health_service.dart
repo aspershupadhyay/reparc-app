@@ -40,7 +40,7 @@ enum HealthFeature {
   weight(
     'Body weight',
     'Read',
-    'Shows your latest weight so meal targets can use it. RepArc does not write weight.',
+    'Joins the weights you log here on your weight line. RepArc does not write weight.',
     HealthDataType.WEIGHT,
     HealthDataAccess.READ,
   ),

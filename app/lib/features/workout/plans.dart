@@ -9,6 +9,7 @@ import '../../core/palette.dart';
 import '../../core/widgets.dart';
 import '../../data/program_repository.dart';
 import '../../data/providers.dart';
+import '../../domain/answers.dart';
 import '../../domain/roadmap.dart';
 import '../../domain/week_plan.dart';
 import 'next_up.dart';
@@ -361,10 +362,44 @@ class _TrainingDaysState extends State<_TrainingDays> {
   }
 }
 
-/// Build a plan: goal, experience, days, equipment, and the week it makes.
+/// Build a plan: goal, experience, days, extra work, equipment, and the
+/// week it makes. The answers of the plan in use come in filled.
 class PlanBuilderScreen extends ConsumerStatefulWidget {
-  const PlanBuilderScreen({super.key, this.goal});
+  const PlanBuilderScreen({super.key, this.goal, this.level, this.days, this.setup, this.focus = const []});
+
+  /// Reads the answers from the page's address. An answer that is missing or
+  /// not known gets its usual value.
+  factory PlanBuilderScreen.from(Map<String, String> q) => PlanBuilderScreen(
+    goal: RoadmapGoal.values.asNameMap()[q['goal']],
+    level: RoadmapLevel.values.asNameMap()[q['level']],
+    days: int.tryParse(q['days'] ?? ''),
+    setup: GymSetup.values.asNameMap()[q['setup']],
+    focus: [for (final f in (q['focus'] ?? '').split(',')) ?FocusArea.values.asNameMap()[f]],
+  );
+
   final RoadmapGoal? goal;
+  final RoadmapLevel? level;
+  final int? days;
+  final GymSetup? setup;
+  final List<FocusArea> focus;
+
+  /// The address that opens the builder with these answers.
+  static String path({
+    RoadmapGoal? goal,
+    RoadmapLevel? level,
+    int? days,
+    GymSetup? setup,
+    List<FocusArea> focus = const [],
+  }) => Uri(
+    path: '/workout/plan/new',
+    queryParameters: {
+      'goal': ?goal?.name,
+      'level': ?level?.name,
+      if (days != null) 'days': '$days',
+      'setup': ?setup?.name,
+      if (focus.isNotEmpty) 'focus': focus.map((f) => f.name).join(','),
+    },
+  ).toString();
 
   @override
   ConsumerState<PlanBuilderScreen> createState() => _PlanBuilderScreenState();
@@ -372,9 +407,10 @@ class PlanBuilderScreen extends ConsumerStatefulWidget {
 
 class _PlanBuilderScreenState extends ConsumerState<PlanBuilderScreen> {
   late RoadmapGoal _goal = widget.goal ?? RoadmapGoal.aesthetic;
-  RoadmapLevel _level = RoadmapLevel.beginner;
-  GymSetup _setup = GymSetup.fullGym;
-  late int _days = _goal.defaultDays(_level);
+  late RoadmapLevel _level = widget.level ?? RoadmapLevel.beginner;
+  late GymSetup _setup = widget.setup ?? GymSetup.fullGym;
+  late int _days = _goal.dayOptions.contains(widget.days) ? widget.days! : _goal.defaultDays(_level);
+  late List<FocusArea> _focus = widget.focus.take(maxFocus).toList();
   bool _saving = false;
 
   Future<void> _save(ProgramPlan plan) async {
@@ -392,7 +428,7 @@ class _PlanBuilderScreenState extends ConsumerState<PlanBuilderScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final plan = buildProgram(goal: _goal, level: _level, setup: _setup, days: _days);
+    final plan = buildProgram(goal: _goal, level: _level, setup: _setup, days: _days, focus: _focus);
     return AppPage(
       title: 'New plan',
       back: true,
@@ -404,9 +440,9 @@ class _PlanBuilderScreenState extends ConsumerState<PlanBuilderScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final g in RoadmapGoal.values)
+            for (final g in goalOrder)
               QuietButton(
-                label: g.label,
+                label: goalAnswer(g).title,
                 on: _goal == g,
                 onTap: () => setState(() {
                   _goal = g;
@@ -417,16 +453,16 @@ class _PlanBuilderScreenState extends ConsumerState<PlanBuilderScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Text(_goal.summary, style: t.bodySmall),
-        const SectionTitle('Experience', bottom: 6),
-        PillTabs<RoadmapLevel>(
-          values: RoadmapLevel.values,
-          selected: _level,
-          label: (l) => l.label,
-          onChanged: (l) => setState(() => _level = l),
-        ),
-        const SizedBox(height: 12),
-        Text(_level.hint, style: t.bodySmall),
+        Balanced(least: 0.85, child: Text(_goal.summary, style: t.bodySmall)),
+        const SectionTitle('Experience'),
+        for (final (i, l) in RoadmapLevel.values.indexed)
+          PickRow(
+            title: levelAnswer(l).title,
+            sub: levelAnswer(l).sub,
+            on: _level == l,
+            last: i == RoadmapLevel.values.length - 1,
+            onTap: () => setState(() => _level = l),
+          ),
         const SectionTitle('Days a week', bottom: 6),
         PillTabs<int>(
           values: _goal.dayOptions,
@@ -434,11 +470,13 @@ class _PlanBuilderScreenState extends ConsumerState<PlanBuilderScreen> {
           label: (d) => '$d',
           onChanged: (d) => setState(() => _days = d),
         ),
+        const SectionTitle('Extra work for', bottom: 6),
+        FocusPicks(focus: _focus, onChanged: (f) => setState(() => _focus = f)),
         const SectionTitle('Where you train'),
         for (final (i, s) in GymSetup.values.indexed)
           PickRow(
-            title: s.label,
-            sub: s.hint,
+            title: setupAnswer(s).title,
+            sub: setupAnswer(s).sub ?? s.hint,
             on: _setup == s,
             last: i == GymSetup.values.length - 1,
             onTap: () => setState(() => _setup = s),
@@ -457,4 +495,29 @@ class _PlanBuilderScreenState extends ConsumerState<PlanBuilderScreen> {
       ],
     );
   }
+}
+
+/// Up to [maxFocus] parts of the body for extra work. A third pick takes
+/// the place of the older one, as in setup.
+class FocusPicks extends StatelessWidget {
+  const FocusPicks({super.key, required this.focus, required this.onChanged});
+  final List<FocusArea> focus;
+  final ValueChanged<List<FocusArea>> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final f in FocusArea.values)
+            QuietButton(label: f.label, on: focus.contains(f), onTap: () => onChanged(toggleFocus(focus, f))),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Text('Nothing, one, or two.', style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
 }

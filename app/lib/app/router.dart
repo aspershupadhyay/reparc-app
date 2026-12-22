@@ -35,7 +35,6 @@ import '../features/workout/calculator_screen.dart';
 import '../features/workout/live_session_screen.dart';
 import '../features/workout/plan_day.dart';
 import '../features/workout/plans.dart';
-import '../domain/roadmap.dart';
 import '../features/workout/session_detail_screen.dart';
 import '../features/workout/workout_screen.dart';
 
@@ -85,8 +84,7 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
                 GoRoute(path: 'plans', builder: (_, _) => const PlansScreen()),
                 GoRoute(
                   path: 'plan/new',
-                  builder: (_, s) =>
-                      PlanBuilderScreen(goal: RoadmapGoal.values.asNameMap()[s.uri.queryParameters['goal']]),
+                  builder: (_, s) => PlanBuilderScreen.from(s.uri.queryParameters),
                 ),
                 GoRoute(
                   path: 'plan/:id',

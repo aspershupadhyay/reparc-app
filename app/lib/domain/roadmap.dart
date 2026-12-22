@@ -89,6 +89,15 @@ enum FocusArea {
   final String pattern;
 }
 
+/// [now] with [f] put on or taken off. A pick over [maxFocus] takes the
+/// place of the oldest one.
+List<FocusArea> toggleFocus(List<FocusArea> now, FocusArea f) => now.contains(f)
+    ? [
+        for (final x in now)
+          if (x != f) x,
+      ]
+    : [...now.skip(now.length < maxFocus ? 0 : now.length - maxFocus + 1), f];
+
 /// Where an item sits in a day.
 enum ItemKind {
   warmup('Warm-up'),

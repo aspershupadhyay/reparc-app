@@ -45,12 +45,7 @@ class SetupAnswers {
   int get mostDays => (goal ?? RoadmapGoal.bodybuilding).dayOptions.last;
 
   /// Adds or removes an area. A third one replaces the older of the two.
-  void toggle(FocusArea a) => focus = focus.contains(a)
-      ? [
-          for (final f in focus)
-            if (f != a) f,
-        ]
-      : [...focus.skip(focus.length < maxFocus ? 0 : 1), a];
+  void toggle(FocusArea a) => focus = toggleFocus(focus, a);
 
   /// Null until the three answers it needs are there.
   ProgramPlan? get plan => goal == null || level == null || kit == null || !daysOk

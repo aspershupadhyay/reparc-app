@@ -9,10 +9,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../ai/ai_controller.dart';
 import '../../core/chalk.dart';
 import '../../core/dates.dart';
+import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 import '../../data/models.dart';
+import '../../data/providers.dart';
 
 /// Review of a plan an AI app sent (handbook 10.4, D-019). Nothing is
 /// saved until the user taps Approve.
@@ -77,7 +79,10 @@ class ProposalScreen extends ConsumerWidget {
             ),
         ]
       else
-        ..._meals((payload['meals'] as List).cast<Map<String, dynamic>>()),
+        ..._meals(
+          (payload['meals'] as List).cast<Map<String, dynamic>>(),
+          energy: ref.watch(currentSettingsProvider.select((s) => s.showEnergy)),
+        ),
       const SizedBox(height: Space.xxl),
       if (p.status == ProposalStatus.pending) ...[
         FilledButton(
@@ -116,7 +121,7 @@ class ProposalScreen extends ConsumerWidget {
     return '';
   }
 
-  static List<Widget> _meals(List<Map<String, dynamic>> meals) {
+  static List<Widget> _meals(List<Map<String, dynamic>> meals, {required bool energy}) {
     final byDay = <String, List<Map<String, dynamic>>>{};
     for (final m in meals) {
       (byDay[m['date'] as String] ??= []).add(m);
@@ -135,7 +140,12 @@ class ProposalScreen extends ConsumerWidget {
               amount(m['carbs_g'], 'g carbs'),
               amount(m['fat_g'], 'g fat'),
             ].where((s) => s.isNotEmpty).join(' · '),
-            value: m['energy_kcal'] == null ? '–' : amount(m['energy_kcal'], 'kcal'),
+            // Hidden calories stay hidden here too.
+            value: !energy
+                ? null
+                : m['energy_kcal'] == null
+                ? missingText
+                : amount(m['energy_kcal'], 'kcal'),
             last: i == byDay[day]!.length - 1,
           ),
       ],

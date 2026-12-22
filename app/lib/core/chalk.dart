@@ -347,7 +347,11 @@ class SectionTitle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(header: true, child: Text(title, style: t.titleLarge)),
-        if (sub != null) ...[const SizedBox(height: 6), Text(sub!, style: t.bodySmall)],
+        if (sub != null) ...[
+          const SizedBox(height: 6),
+          // No single word on the last line.
+          Balanced(least: 0.85, child: Text(sub!, style: t.bodySmall)),
+        ],
       ],
     );
     return Padding(

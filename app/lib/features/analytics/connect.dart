@@ -44,6 +44,12 @@ Future<Set<HealthFeature>> connectHealth(
   }
 }
 
+/// Where the values go, in one sentence. Only steps, distance, energy, and
+/// weight can reach an AI app, and only one the user connected.
+String sharedWithAi(List<HealthFeature> features) => !features.any((f) => f.aiReadable)
+    ? 'It never leaves this phone.'
+    : 'It stays on this phone, unless you connect an AI app and share it.';
+
 /// The place for data that is not connected yet. It asks here, in the view
 /// that needs it, and says what the person gets.
 class ConnectBlock extends ConsumerStatefulWidget {
@@ -80,7 +86,7 @@ class _ConnectBlockState extends ConsumerState<ConnectBlock> {
             ? FilledButton(onPressed: _busy ? null : _connect, child: Text('Connect $name'))
             : OutlinedButton(onPressed: _busy ? null : _connect, child: Text('Connect $name')),
         const SizedBox(height: Space.s),
-        Text('Reads $what. It stays on this phone.', style: Theme.of(context).textTheme.bodySmall),
+        Text('Reads $what. ${sharedWithAi(widget.features)}', style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
