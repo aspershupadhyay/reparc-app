@@ -39,9 +39,3 @@ const areaMuscles = <BodyArea, List<Muscle>>{
   BodyArea.glutes: [Muscle.glutes, Muscle.abductors],
   BodyArea.core: [Muscle.abs, Muscle.lowerAbs, Muscle.obliques],
 };
-
-/// Body icon artwork: a realistic muscle illustration with only the
-/// target muscle, or the whole area, in a vivid colour. Made in Figma; see
-/// `tool/body_icons/README.md`.
-String bodyIconAsset({BodyArea? area, Muscle? muscle}) =>
-    'assets/body/icons/${muscle != null ? muscle.name : 'area_${area!.name}'}.webp';

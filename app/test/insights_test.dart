@@ -69,7 +69,11 @@ void main() {
         _set(10, load: 105, reps: 5),
       ], unit: 'kg').single;
       expect(l.byDay.keys, [ago(20), ago(10)], reason: 'Oldest first');
-      expect(l.byDay.values.first, closeTo((100 * (1 + 5 / 30) + 100 * 36 / 32) / 2, 0.01), reason: 'Epley and Brzycki');
+      expect(
+        l.byDay.values.first,
+        closeTo((100 * (1 + 5 / 30) + 100 * 36 / 32) / 2, 0.01),
+        reason: 'Epley and Brzycki',
+      );
       expect(l.unit, 'kg');
       expect(l.latest, l.best);
     });

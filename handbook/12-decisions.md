@@ -437,7 +437,7 @@ The renders from `app/tool/body/render_body_test.dart` were checked from the fro
 
 **To confirm:** Frame time and look on a real phone, TalkBack, and large text.
 
-**Update (2026-12-22, D-040):** The app now ships two clay-grey bodies, male and female, in one file, `app/assets/body/bodies.bin`. Both come from MakeHuman's CC0 data and share one mesh, so one map of 22 muscles fits both and one body can blend into the other. `body.bin` is no longer in the app. The evidence above is for the old mesh; it is not proof for the new one. The script that makes the new file is handbook/reviews/2026-12-22-chalk-prototype/build_bodies.py. Its move to `app/tool/body/bodies.py` is in progress.
+**Update (2026-12-22, D-040):** The app now ships two clay-grey bodies, male and female, in one file, `app/assets/body/bodies.bin`. Both come from MakeHuman's CC0 data and share one mesh, so one map of 22 muscles fits both and one body can blend into the other. `body.bin` is no longer in the app. The evidence above is for the old mesh; it is not proof for the new one. The script that makes the new file is `app/tool/body/bodies.py`.
 
 ## D-034: RepArc name, Load Arc mark, and the calm opening
 

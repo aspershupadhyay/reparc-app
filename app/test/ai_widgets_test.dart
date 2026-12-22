@@ -18,7 +18,6 @@ import 'package:reparc/features/intro/intro.dart';
 
 import 'helpers.dart';
 
-
 void main() {
   late AppDatabase db;
   late FakeClock clock;

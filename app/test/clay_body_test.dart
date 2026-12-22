@@ -11,7 +11,6 @@ import 'package:reparc/core/theme.dart';
 import 'package:reparc/features/exercises/body3d/clay_body.dart';
 import 'package:reparc/features/exercises/body3d/clay_model.dart';
 import 'package:reparc/features/exercises/body3d/clay_paint.dart';
-import 'package:reparc/features/exercises/catalog/model.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/features/exercises/lit.dart';
 import 'package:reparc/features/exercises/muscle_map.dart';
@@ -377,15 +376,6 @@ void main() {
 
   group('exercise groups', () {
     final library = ExerciseLibrary.parse(File('assets/exercises/library.json').readAsStringSync());
-
-    test('every body area and every muscle has its icon on disk', () {
-      for (final a in BodyArea.values) {
-        expect(File(bodyIconAsset(area: a)).existsSync(), isTrue, reason: a.name);
-      }
-      for (final m in Muscle.values) {
-        expect(File(bodyIconAsset(muscle: m)).existsSync(), isTrue, reason: m.name);
-      }
-    });
 
     test('Gym and Home split moves by the kit they need', () {
       Move named(String id) => library.byCatalogId[id]!;
