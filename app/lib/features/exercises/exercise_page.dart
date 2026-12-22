@@ -271,7 +271,9 @@ class _Next extends ConsumerWidget {
                 if (bar != null)
                   TextSpan(
                     // An empty bar's weight is the value itself.
-                    text: bar.perSide.isEmpty && bar.missing == 0 ? '. The empty bar.' : '. ${barText(bar, pick.unit)}.',
+                    text: bar.perSide.isEmpty && bar.missing == 0
+                        ? '. The empty bar.'
+                        : '. ${barText(bar, pick.unit)}.',
                     style: TextStyle(color: p.inkSoft),
                   ),
               ],
