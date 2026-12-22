@@ -58,12 +58,15 @@ void main() {
     for (final none in [
       'Bodyweight or dumbbells',
       'Plate or dumbbell',
-      'Machine',
-      'Cable, rope',
       'Pull-up bar',
       null,
     ]) {
       expect(loadKindOf(none), LoadKind.none, reason: '$none');
+    }
+    // A machine and a cable have a weight stack, and no plates to load.
+    for (final stack in ['Machine', 'Cable, rope']) {
+      expect(loadKindOf(stack), LoadKind.stack, reason: stack);
+      expect(loadKindOf(stack).hasPlates, isFalse, reason: stack);
     }
   });
 

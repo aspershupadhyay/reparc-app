@@ -259,6 +259,16 @@ DailyAverage dailyAverage(Map<String, NutritionTotals> byDay, Nutrient n) {
   return DailyAverage(v.isEmpty ? null : v.reduce((a, b) => a + b) / v.length, v.length);
 }
 
+/// [byDay] without [today], which is not over yet: half a day of food would
+/// pull every average down. A day on its own stays, so day one is not empty.
+Map<String, NutritionTotals> wholeDays(Map<String, NutritionTotals> byDay, String today) =>
+    byDay.length < 2 || !byDay.containsKey(today)
+    ? byDay
+    : {
+        for (final e in byDay.entries)
+          if (e.key != today) e.key: e.value,
+      };
+
 /// Days where the nutrient reached [target] (or stayed at or under it for a
 /// limit), out of days that have a value.
 (int hit, int days) daysOnTarget(Map<String, NutritionTotals> byDay, Nutrient n, double target, {bool limit = false}) {

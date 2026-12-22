@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../activity/activity_screen.dart';
 import '../activity/track_screen.dart';
 import '../features/analytics/analytics_screen.dart';
+import '../features/analytics/methods_screen.dart';
 import '../features/analytics/metric_screen.dart';
 import '../features/analytics/source_records_screen.dart';
 import '../features/exercises/catalog/model.dart';
@@ -180,7 +181,15 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
     GoRoute(
       path: '/trend/:metric',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (_, s) => MetricScreen(metric: TrendMetric.values.byName(s.pathParameters['metric']!)),
+      builder: (_, s) =>
+          MetricScreen(metric: TrendMetric.values.asNameMap()[s.pathParameters['metric']] ?? TrendMetric.steps),
+    ),
+    // How a number is worked out, from any tab.
+    GoRoute(path: '/how', parentNavigatorKey: rootNavigatorKey, builder: (_, _) => const MethodsScreen()),
+    GoRoute(
+      path: '/how/:id',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (_, s) => MethodScreen(id: s.pathParameters['id']!),
     ),
     // The live workout is a focused full-screen flow without the tab bar.
     GoRoute(

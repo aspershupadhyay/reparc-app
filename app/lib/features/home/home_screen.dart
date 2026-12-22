@@ -1,770 +1,523 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../ai/ai_controller.dart';
-import '../../core/clock.dart';
+import '../../core/chalk.dart';
+import '../../core/charts.dart';
 import '../../core/dates.dart';
-import '../../domain/analytics.dart' show plannedDays;
-import '../../domain/streak.dart';
 import '../../core/format.dart';
+import '../../core/icons.dart';
 import '../../core/palette.dart';
+import '../../core/spark.dart';
 import '../../core/theme.dart';
 import '../../core/tokens.dart';
-import '../../core/widgets.dart';
 import '../../data/meal_repository.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/workout_repository.dart' show SessionSummary;
 import '../../domain/nutrition.dart';
+import '../../domain/plates.dart';
+import '../../domain/streak.dart';
+import '../../domain/week_plan.dart';
 import '../../health/health_service.dart';
 import '../../health/live_steps.dart';
 import '../../updates/update_controller.dart';
+import '../analytics/insight_data.dart';
 import '../me/body_screen.dart';
-import '../me/health_screen.dart';
-import '../meal/meal_entry_sheet.dart';
+import '../meal/dish.dart';
+import '../meal/dish_foods.dart';
+import '../workout/next_up.dart';
 import '../workout/session_clock.dart';
 import '../workout/start_workout.dart';
+import 'week_bar.dart';
+
+/// Workouts saved while Home was out of sight: their plates slide on when it
+/// comes back.
+final freshWorkoutProvider = NotifierProvider<FreshWorkout, String?>(FreshWorkout.new);
+
+class FreshWorkout extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void saved(String sessionId) => state = sessionId;
+  void seen() => state = null;
+}
 
 /// Home answers three questions, in this order (handbook 3.2):
-/// 1. What do I do now? One main action: continue, the next roadmap day,
-///    or start a workout.
-/// 2. How is today's eating going? Protein, fibre, carbs, and energy.
-/// 3. How is my week going? Training days, and the roadmap count.
-/// Trends live in Analytics, not here.
+/// 1. How is my week going? A bar with a plate for each workout.
+/// 2. What do I do now? One main button.
+/// 3. How are food, steps, and weight today? Three lines that open more.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
-    final now = ref.watch(clockProvider)();
-    final today = dayOf(now);
-    final weekStart = addDays(today, -(today.weekday - 1));
+    final p = context.pal, t = Theme.of(context).textTheme;
+    final today = ref.watch(todayProvider);
     final settings = ref.watch(currentSettingsProvider);
-    final week = ref.watch(progressProvider((weekStart, addDays(weekStart, 6)))).value;
     final program = ref.watch(activeProgramProvider).value;
-    final greeting = now.hour < 12 ? 'Good morning' : (now.hour < 18 ? 'Good afternoon' : 'Good evening');
-    // Forgives one missed plan day a week (launch review Block 3).
-    final target = streakTarget(
-      program == null
-          ? null
-          : (program.plan.weekdays.isEmpty ? program.plan.days.length : program.plan.weekdays.length),
-    );
-    final roadmapDone = program == null
-        ? null
-        : (week?.sessions.where((s) => s.session.programId == program.id).length ?? 0);
+    final live = ref.watch(liveSessionProvider).value;
 
-    // A new user goes to setup first, not to an empty dashboard (owner
-    // request, 2026-11-09). Only when nothing is logged yet, so an update
-    // never sends an existing user there. Skip in setup counts as done.
+    // A new user goes to setup first, not to an empty Home (owner request,
+    // 2026-11-09). Only when nothing is logged yet, so an update never sends
+    // an existing user there. Skip in setup counts as done.
     final history = ref.watch(historyProvider);
     if (ref.watch(settingsProvider).hasValue &&
         !settings.onboarded &&
         history.hasValue &&
         history.value!.isEmpty &&
         program == null &&
-        ref.watch(liveSessionProvider).value == null) {
+        live == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) context.go('/welcome');
       });
     }
 
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xxl),
-          children: [
-            // The greeting stays smaller than the hero title, so the next
-            // action is the first thing seen (visual review, 2026-10-09).
-            ScreenTitle(greeting, subtitle: fmtDayLong(today), compact: true),
-            if (ref.watch(settingsProvider).hasValue && !settings.storageNoticeSeen) ...[
-              const _StorageNote(),
-              const SizedBox(height: Space.m),
-            ],
-            const _UpdateBanner(),
-            const _ProposalBanner(),
-            const _Hero(),
-            const SizedBox(height: Space.l),
-            const _TodayFood(),
-            const SizedBox(height: Space.l),
-            _WeekCard(
-              weekStart: weekStart,
-              today: today,
-              trained: week?.trainingDays ?? const {},
-              count: week?.sessions.length ?? 0,
-              roadmapDone: roadmapDone,
-              // The weekdays the user chose, counted from the day the plan
-              // started, by the same rule as Analytics; so a plan started
-              // on Saturday is not "0/6" (launch review, 2026-10-10).
-              // Without chosen weekdays, one per roadmap day.
-              roadmapPlanned: program == null
-                  ? null
-                  : (program.plan.weekdays.isEmpty
-                        ? program.plan.days.length
-                        : plannedDays(
-                            from: weekStart,
-                            to: addDays(weekStart, 6),
-                            weekdays: program.plan.weekdays,
-                            since: dayOf(program.row.createdAt.toLocal()),
-                          )),
-              plannedWeekdays: program?.plan.weekdays.toSet() ?? const {},
-              streak: weeklyStreak(
-                [
-                  for (final h in ref.watch(historyProvider).value ?? const <SessionSummary>[])
-                    h.session.startedAt.toLocal(),
-                ],
-                today: today,
-                target: target,
-              ),
-              streakTarget: target,
-            ),
-            if (settings.health.contains(HealthFeature.steps.name) ||
-                settings.health.contains(HealthFeature.distance.name) ||
-                settings.health.contains(HealthFeature.activeEnergy.name)) ...[
-              const SizedBox(height: Space.m),
-              const _HealthRow(),
-            ],
-            const SectionHeader('Shortcuts', top: Space.l),
-            Row(
-              children: [
-                _Shortcut(
-                  icon: LucideIcons.plus,
-                  label: 'Log food',
-                  color: p.brand,
-                  onTap: () => showMealEntrySheet(context, day: dayKey(today)),
-                ),
-                _Shortcut(
-                  icon: LucideIcons.bookOpen,
-                  label: 'Exercises',
-                  color: p.brand,
-                  onTap: () => context.go('/workout/library'),
-                ),
-                _Shortcut(
-                  icon: LucideIcons.calculator,
-                  label: 'Weight calc',
-                  color: p.brand,
-                  onTap: () => context.go('/workout/calculator'),
-                ),
-                _Shortcut(
-                  icon: LucideIcons.scale,
-                  label: 'Body',
-                  color: p.brand,
-                  // Opens over Home, so Back returns here, not to the Me tab.
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BodyScreen())),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    final week = ref.watch(weekPlanProvider);
+    final planned = week.planned;
+    final streak = weeklyStreak(
+      [for (final h in history.value ?? const <SessionSummary>[]) h.session.startedAt.toLocal()],
+      today: today,
+      target: streakTarget(planned == 0 ? null : (program?.plan.weekdays.length ?? planned)),
     );
-  }
-}
+    final fresh = ref.watch(freshWorkoutProvider);
+    final slots = week.slots;
 
-/// Plans an AI app sent, waiting for the user's review (D-019).
-/// A newer build is out (D-029). Tapping opens Me → App updates; the x
-/// hides this version until the next one.
-class _UpdateBanner extends ConsumerWidget {
-  const _UpdateBanner();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final update = ref.watch(availableUpdateProvider);
-    if (update == null || ref.watch(currentSettingsProvider).updatesDismissed == update.version) {
-      return const SizedBox.shrink();
-    }
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.m),
-      child: AppCard(
-        color: p.brandSoft,
-        onTap: () => context.push('/me/updates'),
-        semanticLabel: 'RepArc ${update.version} is out. Open App updates',
-        child: Row(
-          children: [
-            IconBadge(LucideIcons.download, color: p.brand, size: 40),
-            const SizedBox(width: Space.m),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Update available', style: t.titleSmall),
-                  Text('Version ${update.version} is ready to install.', style: t.bodySmall),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: 'Hide until the next version',
-              onPressed: () => ref.read(settingsRepoProvider).setUpdatesDismissed(update.version),
-              icon: Icon(LucideIcons.x, size: IconSizes.s, color: p.inkSoft),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ProposalBanner extends ConsumerWidget {
-  const _ProposalBanner();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pending = ref.watch(pendingProposalsProvider).value ?? const [];
-    if (pending.isEmpty) return const SizedBox.shrink();
-    final p = context.pal;
-    final first = pending.first;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.m),
-      child: AppCard(
-        color: p.brandSoft,
-        onTap: () => context.push(pending.length == 1 ? '/me/ai/proposal/${first.id}' : '/me/ai'),
-        child: Row(
-          children: [
-            IconBadge(LucideIcons.inbox, color: p.surface, glyph: p.brand, size: 40),
-            const SizedBox(width: Space.m),
-            Expanded(
-              child: Text(
-                pending.length == 1
-                    ? '${first.client} sent a ${first.kind == ProposalKind.workoutPlan ? 'workout' : 'meal'} plan. Review it.'
-                    : '${pending.length} AI plans are waiting for your review.',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-            Icon(LucideIcons.chevronRight, size: IconSizes.s, color: p.inkSoft),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Steps and active energy from Apple Health or Health Connect, when the
-/// user connected them. Missing data shows a dash, never zero.
-class _HealthRow extends ConsumerWidget {
-  const _HealthRow();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(currentSettingsProvider);
-    final v = ref.watch(healthTodayProvider).value;
-    // Steps count up live while the phone's sensor runs (Live steps).
-    final live = ref.watch(liveStepsProvider);
-    final steps = live.steps ?? v?.steps;
-    final distance = fmtDistance(v?.distance, s.distanceUnit);
-    final tiles = [
-      if (s.health.contains(HealthFeature.steps.name))
-        _Tile(
-          icon: LucideIcons.footprints,
-          label: 'Steps',
-          value: steps == null ? '–' : NumberFormat.decimalPattern().format(steps),
-          caption: switch ((steps, distance)) {
-            _ when live.held => 'held: in a vehicle',
-            (null, null) => 'No data',
-            (_, final d?) => 'today · $d',
-            _ => 'today',
-          },
-          onTap: () => context.push('/trend/steps'),
-        )
-      else if (s.health.contains(HealthFeature.distance.name))
-        _Tile(
-          icon: LucideIcons.route,
-          label: 'Distance',
-          value: distance ?? '–',
-          caption: distance == null ? 'No data' : 'today',
-          onTap: () => context.push('/trend/distance'),
-        ),
-      if (s.health.contains(HealthFeature.activeEnergy.name))
-        _Tile(
-          icon: LucideIcons.zap,
-          label: 'Active',
-          value: v?.energy == null ? '–' : '${v!.energy!.round()}',
-          caption: v?.energy == null ? 'No data' : 'kcal burned',
-          onTap: () => context.push('/trend/activeEnergy'),
-        ),
-    ];
-    return Row(
+    return AppPage(
+      title: 'Home',
+      top: -14,
       children: [
-        for (final (i, tile) in tiles.indexed) ...[
-          if (i > 0) const SizedBox(width: Space.m),
-          Expanded(child: tile),
-        ],
+        Text(fmtDate(today), style: t.bodyMedium?.copyWith(color: p.inkSoft)),
+        const SizedBox(height: 14),
+        Bleed(
+          child: WeekBar([
+            for (final s in slots)
+              WeekPlate(
+                s.weekday == null
+                    ? ''
+                    : (s.weekday == today.weekday ? 'Today' : weekdayShort(s.weekday!)),
+                done: s.done,
+                now: s.weekday == today.weekday,
+                fresh: s.sessionId != null && s.sessionId == fresh,
+              ),
+            // Without a plan: what is done, and room for one more.
+            if (planned == 0) const WeekPlate('', done: false),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 18),
+          child: _Under(done: week.done, planned: planned, weeks: streak),
+        ),
+        const _Next(),
+        const _Notice(),
+        const SizedBox(height: 30),
+        const _FoodStat(),
+        const _StepStat(),
+        const _WeightStat(),
       ],
     );
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.caption,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final String caption;
-  final VoidCallback onTap;
+/// "2 of 4 this week" and the weeks in a row, as chalk marks.
+class _Under extends StatelessWidget {
+  const _Under({required this.done, required this.planned, required this.weeks});
+  final int done, planned, weeks;
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final p = context.pal;
-    // A neutral, compact tile. It supports the hero; it does not compete
-    // with it (visual review, 2026-10-09).
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.m),
-      semanticLabel: '$label: $value $caption',
-      child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 16, color: p.inkSoft),
-                const SizedBox(width: 6),
-                Text(label, style: t.bodySmall),
-              ],
-            ),
-            const SizedBox(height: Space.xs),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: value, style: t.titleLarge?.tabular),
-                  TextSpan(text: '  $caption', style: t.bodySmall),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Shortcut extends StatelessWidget {
-  const _Shortcut({required this.icon, required this.label, required this.color, required this.onTap});
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    return Expanded(
-      child: Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        child: InkWell(
-          borderRadius: Radii.medium,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.s),
-            child: Column(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(color: p.surface, borderRadius: Radii.medium),
-                  child: Icon(icon, color: color),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  style: t.labelSmall?.copyWith(color: p.ink),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The one main action: continue, the next roadmap day, or start.
-class _Hero extends ConsumerWidget {
-  const _Hero();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    final live = ref.watch(liveSessionProvider).value;
-    final program = ref.watch(activeProgramProvider).value;
-    final next = program == null || program.plan.days.isEmpty ? null : program.plan.days[program.nextDay];
-    // A new user, with no plan and no saved workout yet, is asked three
-    // questions first (launch review). Someone who already trains is not
-    // greeted with "Welcome" (phone test, 2026-10-11).
-    final welcome =
-        live == null &&
-        program == null &&
-        !ref.watch(currentSettingsProvider).onboarded &&
-        (ref.watch(historyProvider).value?.isEmpty ?? false);
-
-    final (String eyebrow, String title, String? sub, String label, VoidCallback onTap) = switch ((live, next)) {
-      (final l?, _) => (
-        l.status == SessionStatus.paused ? 'Paused' : 'Training now',
-        '',
-        null,
-        'Continue workout',
-        () => context.push('/live/${l.id}'),
-      ),
-      (null, final d?) => (
-        'Next in your plan',
-        d.name,
-        metaLine([if (d.focus.isNotEmpty) d.focus, '${d.work.length} exercises', 'about ${d.minutes} min']),
-        'Start workout',
-        () => startWorkout(context, ref, programId: program!.id, programDay: program.nextDay),
-      ),
-      _ when welcome => (
-        'Welcome',
-        // Not the button's words again (handbook 3.16 rule 11).
-        'A plan that fits you',
-        'Three questions, about 20 seconds',
-        'Get my plan',
-        () => context.push('/welcome'),
-      ),
-      _ => ('Free workout', 'Add exercises as you go', null, 'Start workout', () => startWorkout(context, ref)),
-    };
-
-    return Semantics(
-      button: true,
-      label: live == null ? '$label. $title' : 'Continue workout',
-      excludeSemantics: true,
-      child: Material(
-        color: p.panel,
-        borderRadius: Radii.large,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(Space.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(eyebrow.toUpperCase(), style: t.labelSmall?.copyWith(color: p.energy, letterSpacing: 0.6)),
-                const SizedBox(height: Space.xs),
-                if (live != null)
-                  SessionClock(
-                    sessionId: live.id,
-                    style: t.displaySmall!.tabular.copyWith(color: p.onPanel),
-                  )
-                else
-                  Text(title, style: t.displaySmall?.copyWith(color: p.onPanel)),
-                if (sub != null) Text(sub, style: t.bodySmall?.copyWith(color: p.onPanelSoft)),
-                const SizedBox(height: Space.l),
-                Wrap(
-                  spacing: Space.s,
-                  runSpacing: Space.s,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.m),
-                      decoration: BoxDecoration(color: p.energy, borderRadius: BorderRadius.circular(999)),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(live == null ? LucideIcons.play : LucideIcons.arrowRight, color: p.onEnergy, size: 18),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(label, style: t.labelLarge?.copyWith(color: p.onEnergy)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (live == null && program == null)
-                      TextButton(
-                        onPressed: () => context.go('/workout'),
-                        style: TextButton.styleFrom(foregroundColor: p.onPanelSoft),
-                        child: const Text('Pick a plan'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Today's food: four rings that fill toward the user's own targets.
-class _TodayFood extends ConsumerWidget {
-  const _TodayFood();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    final settings = ref.watch(currentSettingsProvider);
-    final today = dayOf(ref.watch(clockProvider)());
-    final meals = ref.watch(mealDayProvider(dayKey(today))).value ?? const [];
-    final totals = totalsOf(meals.map((e) => e.input));
-    final byN = {for (final x in settings.targets) x.nutrient: x};
-    final shown = [
-      (Nutrient.protein, p.tone1),
-      (Nutrient.fiber, p.tone4),
-      (Nutrient.carbs, p.tone3),
-      if (settings.showEnergy) (Nutrient.energy, p.brand) else (Nutrient.fat, p.tone2),
-    ];
-    return AppCard(
-      onTap: () => context.go('/meal'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text('Today\'s food', style: t.titleMedium)),
-              if (byN.isEmpty)
-                TextButton(onPressed: () => context.go('/me/body'), child: const Text('Set targets'))
-              else
-                Icon(LucideIcons.chevronRight, size: IconSizes.s, color: p.inkSoft),
-            ],
-          ),
-          const SizedBox(height: Space.s),
-          // One line until the first food: four empty rings with dashes were
-          // noise (handbook 3.16). The whole card opens Meal, and Log food is
-          // already a shortcut below, so there is no second button here.
-          if (meals.isEmpty)
-            Text('Nothing logged today', style: t.bodyMedium?.copyWith(color: p.inkSoft))
-          else
-            Row(
-              children: [
-                for (final (n, color) in shown)
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        final v = totals.of(n).value;
-                        final target = byN[n];
-                        final short = switch (n) {
-                          Nutrient.energy => 'Energy',
-                          Nutrient.fiber => 'Fibre',
-                          _ => n.label,
-                        };
-                        return Column(
-                          children: [
-                            Ring(
-                              value: target?.progress(v) ?? (v == null ? 0 : 1),
-                              color: color,
-                              track: color.withValues(alpha: 0.15),
-                              size: 64,
-                              stroke: 7,
-                              semanticLabel:
-                                  '${n.label}: ${v == null ? missingLabel : '${fmtNum(v, maxDecimals: 0)} ${n.unit}'}'
-                                  '${target == null ? '' : ' of ${fmtNum(target.amount, maxDecimals: 0)}'}',
-                              child: Text(fmtNum(v, maxDecimals: 0), style: t.labelMedium?.tabular),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(short, style: t.labelSmall),
-                            // Shrinks to fit instead of cutting the target off
-                            // with large text (launch review, 2026-10-10).
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                target == null ? n.unit : 'of ${fmtNum(target.amount, maxDecimals: 0)} ${n.unit}',
-                                maxLines: 1,
-                                style: t.labelSmall,
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Seven days. A filled day means you trained.
-class _WeekCard extends StatelessWidget {
-  const _WeekCard({
-    required this.weekStart,
-    required this.today,
-    required this.trained,
-    required this.count,
-    this.roadmapDone,
-    this.roadmapPlanned,
-    this.plannedWeekdays = const {},
-    this.streak = 0,
-    this.streakTarget = 1,
-  });
-
-  /// Weeks in a row that reached [streakTarget] workouts (launch review).
-  final int streak;
-  final int streakTarget;
-
-  /// Roadmap training weekdays, 1 = Monday. Shown as tinted days.
-  final Set<int> plannedWeekdays;
-  final int? roadmapDone;
-  final int? roadmapPlanned;
-  final DateTime weekStart;
-  final DateTime today;
-  final Set<String> trained;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    // No plan days left this week (a plan started on its last day): show
-    // the workout count, not "0/0".
-    final planned = roadmapPlanned == 0 ? null : roadmapPlanned;
-    return AppCard(
-      onTap: () => context.push('/trend/workouts'),
-      semanticLabel:
-          'This week: $count workouts on ${trained.length} days'
-          '${planned == null ? '' : ', ${roadmapDone ?? 0} of $planned plan days'}'
-          '${streak > 0 ? '. $streak week${streak == 1 ? '' : 's'} in a row' : ''}. Open Analytics',
-      child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text('This week', style: t.titleMedium)),
-                if (planned != null) ...[
-                  Text('${roadmapDone ?? 0}/$planned', style: t.headlineSmall?.tabular),
-                  const SizedBox(width: 4),
-                  Text('plan', style: t.bodySmall),
-                ] else ...[
-                  Text('$count', style: t.headlineSmall?.tabular),
-                  const SizedBox(width: 4),
-                  Text(count == 1 ? 'workout' : 'workouts', style: t.bodySmall),
-                ],
-              ],
-            ),
-            const SizedBox(height: Space.l),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Builder(
-                    builder: (context) {
-                      final d = addDays(weekStart, i);
-                      final done = trained.contains(dayKey(d));
-                      final isToday = d == today;
-                      final planned = plannedWeekdays.contains(d.weekday);
-                      // Three shapes, not three shades: done is filled with a
-                      // check, planned is an outlined ring, rest is a small
-                      // dot. Today has a heavier ring and a bold letter.
-                      final Widget mark;
-                      if (done) {
-                        mark = Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: p.ink,
-                            shape: BoxShape.circle,
-                            border: isToday ? Border.all(color: p.ink, width: 2) : null,
-                          ),
-                          child: Icon(LucideIcons.check, size: 18, color: p.on(p.ink)),
-                        );
-                      } else if (planned || isToday) {
-                        mark = Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isToday ? p.ink : p.inkSoft.withValues(alpha: 0.6),
-                              width: isToday ? 2 : 1.5,
-                            ),
-                          ),
-                        );
-                      } else {
-                        mark = SizedBox(
-                          width: 36,
-                          height: 36,
-                          child: Center(
-                            child: Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(color: p.line, shape: BoxShape.circle),
-                            ),
-                          ),
-                        );
-                      }
-                      return Column(
-                        children: [
-                          Text(
-                            'MTWTFSS'[i],
-                            style: isToday ? t.labelSmall?.copyWith(color: p.ink).w(FontWeight.w700) : t.labelSmall,
-                          ),
-                          const SizedBox(height: 6),
-                          mark,
-                        ],
-                      );
-                    },
-                  ),
-              ],
-            ),
-            if (streak > 0) ...[
-              const SizedBox(height: Space.m),
-              Row(
-                children: [
-                  Icon(LucideIcons.flame, size: 18, color: p.tone3),
-                  const SizedBox(width: Space.xs),
-                  Expanded(
-                    child: Text(
-                      '$streak week${streak == 1 ? '' : 's'} in a row · '
-                      '$streakTarget+ workout${streakTarget == 1 ? '' : 's'} a week',
-                      style: t.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StorageNote extends ConsumerWidget {
-  const _StorageNote();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    return AppCard(
-      color: p.brandSoft,
-      padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.s, Space.s),
+    final t = Theme.of(context).textTheme, p = context.pal;
+    final small = MediaQuery.sizeOf(context).width < 366 || MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 30),
       child: Row(
         children: [
-          Icon(LucideIcons.smartphone, size: 20, color: p.brand),
-          const SizedBox(width: Space.m),
-          Expanded(child: Text('Saved on this phone only', style: t.bodyMedium)),
-          TextButton(onPressed: () => context.push('/me/backup'), child: const Text('Back up')),
-          IconButton(
-            tooltip: 'Dismiss',
-            onPressed: () => ref.read(settingsRepoProvider).setStorageNoticeSeen(),
-            icon: Icon(LucideIcons.x, size: 18, color: p.inkSoft),
+          Expanded(
+            child: Text(
+              planned > 0 && done <= planned
+                  ? '$done of $planned this week'
+                  : '$done workout${done == 1 ? '' : 's'} this week',
+              style: t.titleMedium,
+            ),
           ),
+          if (weeks > 1) ...[
+            Text('$weeks weeks in a row', style: t.bodySmall),
+            if (!small) ...[
+              const SizedBox(width: 10),
+              ExcludeSemantics(child: Tally(weeks.clamp(0, 15), height: 22, color: p.ink)),
+            ],
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// The next workout and the one main button.
+class _Next extends ConsumerWidget {
+  const _Next();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme, p = context.pal;
+    final live = ref.watch(liveSessionProvider).value;
+    final program = ref.watch(activeProgramProvider).value;
+    final week = ref.watch(weekPlanProvider);
+    final day = program == null || week.next == null ? null : program.plan.days[week.next!];
+    final soft = t.bodyLarge?.copyWith(color: p.inkSoft);
+
+    if (live != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(live.name, style: t.displaySmall),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(live.status == SessionStatus.paused ? 'Paused at ' : 'Running for ', style: soft),
+              SessionClock(sessionId: live.id, style: soft!.tabular),
+            ],
+          ),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: () => context.push('/live/${live.id}'), child: const Text('Continue workout')),
+        ],
+      );
+    }
+    if (day == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('No plan yet', style: t.displaySmall),
+          const SizedBox(height: 6),
+          Text('Choose one, or start empty and add exercises as you go.', style: soft),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: () => startWorkout(context, ref), child: const Text('Start workout')),
+          const SizedBox(height: 10),
+          QuietButton(label: 'Choose a plan', expand: true, onTap: () => context.push('/workout/plan/new')),
+        ],
+      );
+    }
+    final main = mainPick(ref.watch(dayPicksProvider((program!.id, week.next!))));
+    final when = week.when ?? 'Next in your plan';
+    final lift = main == null
+        ? ''
+        : ' ${main.item.name} first${main.load == null ? '' : ', ${plateText(main.load!)}\u00a0${main.unit}'}.';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(week.finished ? 'The week is done' : day.name, style: t.displaySmall),
+        const SizedBox(height: 6),
+        Text(
+          week.finished
+              ? '${day.name} comes ${when[0].toLowerCase()}${when.substring(1)}.'
+              : '$when, ${day.minutes} min.$lift',
+          style: soft,
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: () => startWorkout(context, ref, programId: program.id, programDay: week.next),
+          child: Text(week.today && !week.finished ? 'Start workout' : 'Start it now'),
+        ),
+      ],
+    );
+  }
+}
+
+/// One line for one thing that needs the user: a new version, a plan to
+/// review, or where the records are kept. Never more than one at a time.
+class _Notice extends ConsumerWidget {
+  const _Notice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(currentSettingsProvider);
+    final update = ref.watch(availableUpdateProvider);
+    final plans = ref.watch(pendingProposalsProvider).value ?? const [];
+    final repo = ref.read(settingsRepoProvider);
+    final (String text, String sub, VoidCallback open, VoidCallback? hide)? line;
+    if (update != null && settings.updatesDismissed != update.version) {
+      line = (
+        'Version ${update.version} is out',
+        'See what changed',
+        () => context.push('/me/updates'),
+        () => unawaited(repo.setUpdatesDismissed(update.version)),
+      );
+    } else if (plans.isNotEmpty) {
+      final f = plans.first;
+      line = (
+        plans.length == 1
+            ? '${f.client} sent a ${f.kind == ProposalKind.workoutPlan ? 'workout' : 'meal'} plan'
+            : '${plans.length} plans to review',
+        'Nothing changes until you say yes',
+        () => context.push(plans.length == 1 ? '/me/ai/proposal/${f.id}' : '/me/ai'),
+        null,
+      );
+    } else if (ref.watch(settingsProvider).hasValue &&
+        !settings.storageNoticeSeen &&
+        (ref.watch(historyProvider).value?.isNotEmpty ?? false)) {
+      line = (
+        'Your records are on this phone only',
+        'Make a backup',
+        () => context.push('/me/backup'),
+        () => unawaited(repo.setStorageNoticeSeen()),
+      );
+    } else {
+      line = null;
+    }
+    if (line == null) return const SizedBox.shrink();
+    final p = context.pal, t = Theme.of(context).textTheme;
+    final (text, sub, open, hide) = line;
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.medium),
+        child: Row(
+          children: [
+            Expanded(
+              child: Pressable(
+                onTap: open,
+                dim: 0.6,
+                scale: 1,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(text, style: t.titleSmall),
+                      Text(sub, style: t.bodySmall),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (hide != null)
+              IconButton(tooltip: 'Hide', onPressed: hide, icon: AppIcon(AppGlyph.close, size: 20, color: p.inkSoft))
+            else
+              Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: AppIcon(AppGlyph.next, size: 20, color: p.inkSoft),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A picture, a number, and one line under it. The whole line opens more.
+class _Stat extends StatelessWidget {
+  const _Stat({
+    required this.picture,
+    required this.line,
+    required this.onTap,
+    this.number,
+    this.unit,
+    this.title,
+    this.last = false,
+  });
+  final Widget picture;
+  final String? number, unit;
+
+  /// Shown in place of the number while there is none.
+  final String? title;
+  final String line;
+  final VoidCallback onTap;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, t = Theme.of(context).textTheme;
+    return Pressable(
+      onTap: onTap,
+      scale: 1,
+      dim: 0.6,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 92),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: last
+            ? null
+            : BoxDecoration(
+                border: Border(bottom: BorderSide(color: p.line)),
+              ),
+        child: Row(
+          children: [
+            picture,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (number == null)
+                    Text(title!, style: t.titleMedium)
+                  else
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: '$number ', style: t.headlineSmall?.tabular),
+                          TextSpan(
+                            text: unit,
+                            style: t.bodyLarge?.weight(FontWeight.w500).copyWith(color: p.inkSoft),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 3),
+                  Text(line, style: t.bodySmall),
+                  const SizedBox(height: 3),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Today's plate, and what is left of the day's target.
+class _FoodStat extends ConsumerWidget {
+  const _FoodStat();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(currentSettingsProvider);
+    final day = dayKey(ref.watch(todayProvider));
+    final entries = ref.watch(mealDayProvider(day)).value ?? const [];
+    final totals = totalsOf(entries.map((e) => e.input));
+    final targets = {for (final x in settings.targets) x.nutrient: x.amount};
+    final kcal = totals.of(Nutrient.energy).value, protein = totals.of(Nutrient.protein).value;
+    final kcalGoal = settings.showEnergy ? targets[Nutrient.energy] : null, proteinGoal = targets[Nutrient.protein];
+    final eaten = entries.where((e) => e.status == MealStatus.eaten).length;
+    String n(double? v) => fmtNum(v ?? 0, maxDecimals: 0);
+
+    final fill = kcalGoal != null
+        ? (kcal ?? 0) / kcalGoal
+        : (proteinGoal != null && proteinGoal > 0 ? (protein ?? 0) / proteinGoal : 0.0);
+    final picture = DishPicture(foods: dishFoods(entries), fill: fill);
+    void open() => context.go('/meal');
+
+    if (kcalGoal != null) {
+      final left = kcalGoal - (kcal ?? 0);
+      return _Stat(
+        picture: picture,
+        number: n(left.abs()),
+        unit: 'kcal ${left < 0 ? 'over' : 'left'}',
+        line: proteinGoal == null ? _foods(eaten) : 'Protein ${n(protein)} of ${n(proteinGoal)} g',
+        onTap: open,
+      );
+    }
+    return _Stat(
+      picture: picture,
+      number: n(protein),
+      unit: proteinGoal == null ? 'g protein' : 'of ${n(proteinGoal)} g protein',
+      line: _foods(eaten),
+      onTap: open,
+    );
+  }
+
+  static String _foods(int n) => n == 0 ? 'Nothing logged yet' : '$n food${n == 1 ? '' : 's'} today';
+}
+
+/// Steps from the phone's health store. Missing days are left out of the
+/// average; they are never zero.
+class _StepStat extends ConsumerWidget {
+  const _StepStat();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(currentSettingsProvider.select((s) => s.health.contains(HealthFeature.steps.name)));
+    if (!on) {
+      return _Stat(
+        picture: const Spark.none(),
+        title: 'Steps',
+        line: 'Turn on Health to see them',
+        onTap: () => context.push('/me/health'),
+      );
+    }
+    // Steps count up live while the phone's sensor runs (Live steps).
+    final live = ref.watch(liveStepsProvider);
+    final stored = ref.watch(weekStepsProvider).value ?? const <double>[];
+    final now = live.steps;
+    final days = [...stored.take(stored.isEmpty ? 0 : stored.length - 1), ?(now?.toDouble() ?? stored.lastOrNull)];
+    if (days.isEmpty) {
+      return _Stat(
+        picture: const Spark.none(),
+        title: 'Steps',
+        line: 'No steps yet today',
+        onTap: () => context.push('/trend/steps'),
+      );
+    }
+    final mean = days.reduce((a, b) => a + b) / days.length;
+    return _Stat(
+      picture: Spark.bars(days),
+      number: fmtNum(days.last, maxDecimals: 0),
+      unit: 'steps',
+      line: live.held ? 'Paused while you are in a vehicle' : '${fmtNum(mean, maxDecimals: 0)} a day this week',
+      onTap: () => context.push('/trend/steps'),
+    );
+  }
+}
+
+/// The last seven days with steps, oldest first. Today is always the last.
+final weekStepsProvider = FutureProvider.autoDispose<List<double>>((ref) async {
+  final today = ref.watch(todayProvider);
+  try {
+    final m = await ref.watch(healthSourceProvider).dailySteps(addDays(today, -6), today);
+    if (m.isEmpty) return const [];
+    return [
+      for (var i = 6; i > 0; i--) ?m[dayKey(addDays(today, -i))]?.toDouble(),
+      (m[dayKey(today)] ?? 0).toDouble(),
+    ];
+  } catch (_) {
+    return const [];
+  }
+});
+
+class _WeightStat extends ConsumerWidget {
+  const _WeightStat();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unit = ref.watch(currentSettingsProvider.select((s) => s.loadUnit));
+    final kg = ref.watch(weightByDayProvider(90)).value ?? const <DateTime, double>{};
+    final from = addDays(ref.watch(todayProvider), -29);
+    double own(double v) => unit == Units.lb ? v / 0.45359237 : v;
+    if (kg.isEmpty) {
+      return _Stat(
+        picture: const Spark.none(),
+        title: 'Body weight',
+        line: 'Not logged yet',
+        last: true,
+        onTap: () => showWeightSheet(context, ref),
+      );
+    }
+    final all = [for (final v in kg.values) own(v)];
+    final month = [for (final e in kg.entries) if (!e.key.isBefore(from)) own(e.value)];
+    final change = month.length > 1 ? month.last - month.first : 0.0;
+    final lastDays = all.length > 14 ? all.sublist(all.length - 14) : all;
+    // Each point is the mean of the readings beside it, so one odd morning
+    // does not look like a change.
+    final smooth = [
+      for (var i = 0; i < lastDays.length; i++)
+        () {
+          final near = lastDays.sublist(i < 2 ? 0 : i - 2, (i + 3).clamp(0, lastDays.length));
+          return near.reduce((a, b) => a + b) / near.length;
+        }(),
+    ];
+    return _Stat(
+      picture: all.length > 1 ? Spark.line(smooth) : const Spark.none(),
+      number: fmtNum(all.last, maxDecimals: 1),
+      unit: unit,
+      line: all.length < 2 || month.length < 2
+          ? 'Log it weekly to see a line'
+          : change.abs() < (unit == Units.lb ? 0.6 : 0.3)
+          ? 'Steady for 30 days'
+          : '${change > 0 ? 'Up' : 'Down'} ${fmtNum(change.abs(), maxDecimals: 1)} $unit in 30 days',
+      last: true,
+      onTap: () => showWeightSheet(context, ref),
     );
   }
 }

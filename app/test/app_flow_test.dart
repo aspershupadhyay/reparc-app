@@ -11,7 +11,6 @@ import 'package:reparc/data/database.dart';
 import 'package:reparc/data/models.dart';
 import 'package:reparc/data/providers.dart';
 import 'package:reparc/data/settings_repository.dart';
-import 'package:reparc/features/analytics/analytics_screen.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/features/me/ai_connections_screen.dart';
 import 'package:reparc/features/me/me_screen.dart';
@@ -66,17 +65,12 @@ void main() {
     expect(find.text('Nothing logged'), findsOneWidget, reason: 'An empty day is one line, not rows of dashes');
     await tester.tap(find.bySemanticsLabel('Analytics, tab 4 of 5'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Finish a workout to see your lifts'),
-      300,
-      scrollable: _scrollableIn(find.byType(AnalyticsScreen)),
-    );
-    expect(
-      find.text('Finish a workout to see your lifts'),
-      findsOneWidget,
-      reason: 'No zeros before the first workout',
-    );
-    expect(find.text('Best lifts'), findsNothing);
+    expect(find.text('Not enough to say yet'), findsOneWidget, reason: 'No verdict without data');
+    expect(find.text('Check in'), findsOneWidget);
+    await tester.tap(find.text('Training'));
+    await tester.pumpAndSettle();
+    expect(find.text('No workouts yet'), findsOneWidget, reason: 'No zeros before the first workout');
+    expect(find.text('Hard sets a week'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Me, tab 5 of 5'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(

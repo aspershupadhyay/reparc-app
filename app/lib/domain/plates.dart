@@ -7,11 +7,13 @@ library;
 import '../data/models.dart';
 
 /// What holds the weight. The app draws a bar or a dumbbell only when the
-/// exercise names one; a machine or a cable stack is never drawn as a bar.
+/// exercise names one; a machine or a cable is drawn as a weight stack, and
+/// never as a bar.
 enum LoadKind {
   barbell,
   ezBar,
   dumbbell,
+  stack,
   none;
 
   bool get hasPlates => this == barbell || this == ezBar;
@@ -25,6 +27,7 @@ LoadKind loadKindOf(String? equipment) {
   if (t.startsWith('barbell')) return LoadKind.barbell;
   if (t.startsWith('ez ') || t.startsWith('e-z') || t.startsWith('ez-')) return LoadKind.ezBar;
   if (t.startsWith('dumbbell') || t.startsWith('one dumbbell')) return LoadKind.dumbbell;
+  if (t.startsWith('cable') || t.startsWith('machine')) return LoadKind.stack;
   return LoadKind.none;
 }
 
@@ -32,6 +35,30 @@ LoadKind loadKindOf(String? equipment) {
 const plateSets = <String, List<double>>{
   Units.kg: [25, 20, 15, 10, 5, 2.5, 1.25],
   Units.lb: [45, 35, 25, 10, 5, 2.5],
+};
+
+double _kgOf(double p, String unit) => unit == Units.lb ? p * 0.4536 : p;
+
+/// How tall a plate is drawn, as a share of the biggest one, from real
+/// competition plates (450 mm for 20 and 25 kg).
+double plateDiameter(double p, String unit) => switch (_kgOf(p, unit)) {
+  >= 18 => 1,
+  >= 14 => 0.89,
+  >= 9 => 0.74,
+  >= 4 => 0.54,
+  >= 2 => 0.43,
+  _ => 0.35,
+};
+
+/// How thick a plate is drawn, on a picture 390 wide.
+double plateThickness(double p, String unit) => switch (_kgOf(p, unit)) {
+  >= 24 => 17,
+  >= 18 => 15,
+  >= 14 => 14,
+  >= 9 => 13,
+  >= 4 => 11,
+  >= 2 => 9,
+  _ => 7,
 };
 
 /// Bar weights to choose from, the usual one first.

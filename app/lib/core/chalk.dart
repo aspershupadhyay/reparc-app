@@ -1,10 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'icons.dart';
 import 'motion.dart';
 import 'palette.dart';
 import 'theme.dart';
@@ -32,7 +33,7 @@ class AppPage extends StatefulWidget {
     this.bottom,
     this.controller,
     this.onBack,
-    this.top = Space.xs,
+    this.top = 0,
   }) : assert((slivers == null) != (children == null), 'Give slivers or children');
 
   final String title;
@@ -74,7 +75,13 @@ class _AppPageState extends State<AppPage> {
     final p = context.pal;
     final media = MediaQuery.of(context);
     final side = sideFor(media.size.width);
-    const bar = 48.0;
+    // 52 px in all on a screen without a status bar.
+    final inset = math.max(8.0, media.padding.top);
+    final head = inset + 44;
+    // A tab ends 42 px above the tab bar, a page 48 px above the edge.
+    final end = widget.back || widget.bottom != null
+        ? math.max(48.0, media.padding.bottom + 28)
+        : media.padding.bottom + 42;
     return Scaffold(
       backgroundColor: p.bg,
       bottomNavigationBar: widget.bottom,
@@ -87,7 +94,7 @@ class _AppPageState extends State<AppPage> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(side, media.padding.top + bar + widget.top, side, Space.xxl + Space.l),
+                  padding: EdgeInsets.fromLTRB(side, head + widget.top, side, end),
                   sliver: SliverMainAxisGroup(
                     slivers:
                         widget.slivers ??
@@ -103,69 +110,60 @@ class _AppPageState extends State<AppPage> {
             left: 0,
             right: 0,
             top: 0,
+            height: head,
             child: ValueListenableBuilder(
               valueListenable: _scrolled,
-              builder: (context, on, child) => AnimatedContainer(
-                duration: motionOf(context, Motion.standard),
-                padding: EdgeInsets.only(top: media.padding.top),
-                decoration: BoxDecoration(
-                  color: on || widget.back ? p.bg : p.bg.withValues(alpha: 0),
-                  border: Border(bottom: BorderSide(color: on ? p.line : p.line.withValues(alpha: 0), width: 1)),
-                ),
-                child: child,
-              ),
-              child: SizedBox(
-                height: bar,
-                child: Stack(
-                  children: [
-                    if (widget.back)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: Space.s),
-                          child: IconButton(
-                            tooltip: 'Back',
-                            onPressed: widget.onBack ?? () => Navigator.maybePop(context),
-                            icon: const Icon(LucideIcons.chevronLeft, size: 26),
+              builder: (context, on, child) => Frost(on: on, edge: Alignment.bottomCenter, child: child!),
+              child: Stack(
+                children: [
+                  if (widget.back)
+                    Positioned(
+                      left: 6,
+                      top: inset - 4,
+                      child: HeadButton(
+                        glyph: AppGlyph.back,
+                        label: 'Back',
+                        onTap: widget.onBack ?? () => Navigator.maybePop(context),
+                      ),
+                    ),
+                  Positioned(
+                    left: 60,
+                    right: 60,
+                    top: inset,
+                    bottom: 0,
+                    child: ExcludeSemantics(
+                      child: ValueListenableBuilder(
+                        valueListenable: _scrolled,
+                        builder: (context, on, child) => AnimatedSlide(
+                          duration: motionOf(context, Motion.chart),
+                          curve: Motion.glide,
+                          offset: Offset(0, on ? 0 : 5 / 44),
+                          child: AnimatedOpacity(
+                            duration: motionOf(context, Motion.chart),
+                            curve: Motion.glide,
+                            opacity: on ? 1 : 0,
+                            child: child,
                           ),
                         ),
-                      ),
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 64),
-                        child: ExcludeSemantics(
-                          child: ValueListenableBuilder(
-                            valueListenable: _scrolled,
-                            builder: (context, on, child) => AnimatedSlide(
-                              duration: motionOf(context, Motion.standard),
-                              curve: Motion.glide,
-                              offset: Offset(0, on ? 0 : 0.25),
-                              child: AnimatedOpacity(
-                                duration: motionOf(context, Motion.standard),
-                                opacity: on ? 1 : 0,
-                                child: child,
-                              ),
-                            ),
-                            child: Text(
-                              widget.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
+                        child: Center(
+                          child: Text(
+                            widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textScaler: media.textScaler.clamp(maxScaleFactor: 1.4),
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
                       ),
                     ),
-                    if (widget.actions.isNotEmpty)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: Space.s),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                  if (widget.actions.isNotEmpty)
+                    Positioned(
+                      right: 6,
+                      top: inset - 4,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
+                    ),
+                ],
               ),
             ),
           ),
@@ -175,9 +173,78 @@ class _AppPageState extends State<AppPage> {
   }
 }
 
+/// A round button in the bar over a page, 48 px to touch.
+class HeadButton extends StatelessWidget {
+  const HeadButton({super.key, this.glyph, this.icon, required this.label, required this.onTap})
+    : assert((glyph == null) != (icon == null), 'Give a glyph or an icon');
+  final AppGlyph? glyph;
+  final IconData? icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: label,
+    onPressed: onTap,
+    padding: const EdgeInsets.only(top: 4),
+    icon: glyph == null ? Icon(icon, size: 24) : AppIcon(glyph!, size: 24),
+  );
+}
+
+/// Blurs what scrolls under a bar, and draws its hairline. It costs nothing
+/// while it is off.
+class Frost extends StatelessWidget {
+  const Frost({
+    super.key,
+    this.on = true,
+    this.opacity = 0.84,
+    this.blur = 18,
+    required this.edge,
+    required this.child,
+  });
+  final bool on;
+  final double opacity, blur;
+
+  /// The side with the hairline.
+  final Alignment edge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: on ? 1 : 0),
+            duration: motionOf(context, Motion.standard),
+            builder: (context, v, _) {
+              if (v == 0) return const SizedBox.shrink();
+              final line = BorderSide(color: p.line.withValues(alpha: v));
+              return ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: blur * v, sigmaY: blur * v),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: p.bg.withValues(alpha: opacity * v),
+                      border: edge.y > 0 ? Border(bottom: line) : Border(top: line),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 /// The page's large title, with one short line under it when it helps.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.title, {super.key, this.sub, this.bottom = Space.l});
+  const PageTitle(this.title, {super.key, this.sub, this.bottom = 0});
   final String title;
   final String? sub;
   final double bottom;
@@ -204,32 +271,37 @@ class PageTitle extends StatelessWidget {
 /// A section on a page: space above, a heading, and an optional line of
 /// explanation.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.title, {super.key, this.sub, this.action, this.top = Space.section, this.bottom = Space.s});
+  const SectionTitle(this.title, {super.key, this.sub, this.action, this.top = Space.section, this.bottom = 0});
   final String title;
   final String? sub;
   final Widget? action;
   final double top;
+
+  /// Space below, on top of the 6 px every heading has.
   final double bottom;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(header: true, child: Text(title, style: t.titleLarge)),
+        if (sub != null) ...[const SizedBox(height: 6), Text(sub!, style: t.bodySmall)],
+      ],
+    );
     return Padding(
-      padding: EdgeInsets.only(top: top, bottom: bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(header: true, child: Text(title, style: t.titleLarge)),
-              ),
-              ?action,
-            ],
-          ),
-          if (sub != null) ...[const SizedBox(height: 2), Text(sub!, style: t.bodySmall)],
-        ],
-      ),
+      padding: EdgeInsets.only(top: top, bottom: (sub == null ? 6 : 0) + bottom),
+      child: action == null
+          ? words
+          // The action is 48 px to touch and does not push the title down.
+          : Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Padding(padding: const EdgeInsets.only(right: 52), child: words),
+                Positioned(right: -12, top: -11, child: action!),
+              ],
+            ),
     );
   }
 }
@@ -242,9 +314,10 @@ class Pressable extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.label,
-    this.scale = 0.97,
+    this.scale = 0.965,
     this.dim = 1,
     this.selected,
+    this.toggled,
     this.excludeChild = false,
   });
 
@@ -259,6 +332,9 @@ class Pressable extends StatefulWidget {
   /// Opacity while pressed, for rows that should not move.
   final double dim;
   final bool? selected;
+
+  /// On or off, for a part that switches.
+  final bool? toggled;
   final bool excludeChild;
 
   @override
@@ -289,6 +365,7 @@ class _PressableState extends State<Pressable> {
       enabled: on,
       label: widget.label,
       selected: widget.selected,
+        toggled: widget.toggled,
       excludeSemantics: widget.label != null || widget.excludeChild,
       onTap: widget.onTap,
       child: _Focusable(
@@ -355,6 +432,8 @@ class LineRow extends StatelessWidget {
     this.sub,
     this.value,
     this.lead,
+    this.when,
+    this.whenWidth = 52,
     this.trail,
     this.onTap,
     this.onLongPress,
@@ -369,6 +448,10 @@ class LineRow extends StatelessWidget {
   final String? sub;
   final String? value;
   final Widget? lead;
+
+  /// A day or a date in its own narrow column at the start.
+  final String? when;
+  final double whenWidth;
   final Widget? trail;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -388,12 +471,13 @@ class LineRow extends StatelessWidget {
     final p = context.pal;
     // With large text the value goes under the title instead of squeezing it.
     final stacked = value != null && MediaQuery.textScalerOf(context).scale(10) > 14;
+    final stackedLead = MediaQuery.textScalerOf(context).scale(10) > 14;
     final titleStyle = strong ? t.titleMedium : t.bodyLarge;
     final valueText = value == null
         ? null
         : Text(
             value!,
-            style: t.bodyMedium?.tabular.copyWith(color: strong ? p.ink : p.inkSoft),
+            style: t.bodyMedium?.tabular.copyWith(color: p.inkSoft),
             textAlign: stacked ? TextAlign.start : TextAlign.end,
           );
     final row = DecoratedBox(
@@ -403,12 +487,21 @@ class LineRow extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: minHeight),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: EdgeInsets.only(top: 9, bottom: last ? 9 : 10),
           child: Row(
             children: [
               if (lead != null) ...[lead!, const SizedBox(width: 14)],
+              if (when != null) ...[
+                SizedBox(
+                  width: stackedLead ? whenWidth * 1.4 : whenWidth,
+                  child: Text(
+                    when!,
+                    style: strong ? t.titleSmall : t.bodyMedium?.tabular.copyWith(color: p.inkSoft),
+                  ),
+                ),
+                const SizedBox(width: 14),
+              ],
               Expanded(
-                flex: 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -420,13 +513,17 @@ class LineRow extends StatelessWidget {
                 ),
               ),
               if (valueText != null && !stacked) ...[
-                const SizedBox(width: Space.m),
-                Flexible(flex: 2, child: valueText),
+                const SizedBox(width: 14),
+                // As wide as it needs, up to half of the line.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: math.min(MediaQuery.sizeOf(context).width, maxColumn) * 0.46),
+                  child: valueText,
+                ),
               ],
-              if (trail != null) ...[const SizedBox(width: Space.m), trail!],
+              if (trail != null) ...[const SizedBox(width: 14), trail!],
               if (chevron) ...[
-                const SizedBox(width: 6),
-                Icon(LucideIcons.chevronRight, size: 18, color: p.inkSoft),
+                const SizedBox(width: 14),
+                AppIcon(AppGlyph.next, size: 18, color: p.inkSoft),
               ],
             ],
           ),
@@ -437,9 +534,9 @@ class LineRow extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       onLongPress: onLongPress,
-      label: semanticLabel ?? [title, ?sub, ?value].join('. '),
+      label: semanticLabel ?? [?when, title, ?sub, ?value].join('. '),
       scale: 1,
-      dim: 0.5,
+      dim: 0.55,
       child: row,
     );
   }
@@ -462,22 +559,86 @@ class SwitchRow extends StatelessWidget {
   final bool last;
 
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: LineRow(
-      title: title,
-      sub: sub,
-      last: last,
-      trail: Switch(value: value, onChanged: onChanged),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    toggled: value,
+    enabled: onChanged != null,
+    label: [title, ?sub].join('. '),
+    onTap: onChanged == null ? null : () => onChanged!(!value),
+    excludeSemantics: true,
+    child: Opacity(
+      opacity: onChanged == null ? 0.4 : 1,
+      child: Pressable(
+        scale: 1,
+        dim: 0.55,
+        onTap: onChanged == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onChanged!(!value);
+              },
+        child: LineRow(
+          title: title,
+          sub: sub,
+          last: last,
+          trail: ChalkSwitch(value: value),
+        ),
+      ),
     ),
   );
 }
 
+/// The picture of a switch, 52 × 32. Its row is what you tap.
+class ChalkSwitch extends StatelessWidget {
+  const ChalkSwitch({super.key, required this.value});
+  final bool value;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final d = motionOf(context, Motion.expanded);
+    return AnimatedContainer(
+      duration: d,
+      width: 52,
+      height: 32,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: value ? p.ink : p.track, borderRadius: BorderRadius.circular(16)),
+      child: AnimatedAlign(
+        duration: d,
+        curve: Motion.glide,
+        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+        child: AnimatedContainer(
+          duration: d,
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: value ? p.inverse : Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.27), blurRadius: 3, offset: const Offset(0, 1)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A small quiet button for a second choice.
 class QuietButton extends StatelessWidget {
-  const QuietButton({super.key, required this.label, required this.onTap, this.icon, this.expand = false, this.on});
+  const QuietButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.glyph,
+    this.expand = false,
+    this.on,
+  });
   final String label;
   final VoidCallback? onTap;
   final IconData? icon;
+  final AppGlyph? glyph;
   final bool expand;
 
   /// Set for a chip that can be selected.
@@ -492,13 +653,14 @@ class QuietButton extends StatelessWidget {
     final body = AnimatedContainer(
       duration: motionOf(context, Motion.standard),
       constraints: const BoxConstraints(minHeight: minTarget, minWidth: minTarget),
-      padding: const EdgeInsets.symmetric(horizontal: Space.l + 2, vertical: Space.s),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: Space.s),
       decoration: BoxDecoration(color: sel ? p.ink : p.surfaceAlt, borderRadius: BorderRadius.circular(24)),
       child: Row(
         mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: Space.s)],
+          if (glyph != null) ...[AppIcon(glyph!, size: 18, color: fg), const SizedBox(width: Space.s)],
           Flexible(
             child: Text(
               label,
@@ -555,15 +717,19 @@ class BigNumber extends StatelessWidget {
               children: [
                 Roll(value, style: style),
                 if (unit != null)
-                  Text(' $unit', style: (large ? t.titleLarge : t.titleMedium)?.copyWith(color: color ?? p.ink)),
+                  Text(
+                    ' $unit',
+                    style: large
+                        ? t.headlineLarge?.copyWith(color: color ?? p.ink)
+                        : t.titleMedium
+                              ?.weight(FontWeight.w500)
+                              .copyWith(color: color ?? p.inkSoft, letterSpacing: -0.16),
+                  ),
               ],
             ),
           ),
-          if (caption != null) ...[
-            const SizedBox(height: 2),
-            // The line keeps its height while a finger reads a chart.
-            Text(caption!, style: t.bodyMedium?.copyWith(color: p.inkSoft)),
-          ],
+          // The line keeps its height while a finger reads a chart.
+          if (caption != null) Text(caption!, style: t.bodySmall),
         ],
       ),
     );
@@ -784,7 +950,12 @@ class TextTabs<T> extends StatefulWidget {
     required this.label,
     required this.onChanged,
     this.bleed = 0,
+    this.bottom = 20,
   });
+
+  /// Space below. The words stand 2 px lower than the box, so the gap to
+  /// the content is 2 px more.
+  final double bottom;
   final List<T> values;
   final T selected;
   final String Function(T) label;
@@ -839,7 +1010,7 @@ class _TextTabsState<T> extends State<TextTabs<T>> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final p = context.pal;
-    final on = t.titleMedium!, off = t.bodyLarge!.weight(FontWeight.w500).copyWith(color: p.inkSoft);
+    final on = t.titleMedium!, off = on.weight(FontWeight.w500).copyWith(color: p.inkSoft);
     final scaler = MediaQuery.textScalerOf(context);
     _widths = [
       for (final v in widget.values)
@@ -893,7 +1064,7 @@ class _TextTabsState<T> extends State<TextTabs<T>> {
               curve: Motion.glide,
               left: _left(i),
               width: _widths[i],
-              bottom: 5,
+              bottom: 6,
               height: 2.5,
               child: DecoratedBox(
                 decoration: BoxDecoration(color: p.ink, borderRadius: BorderRadius.circular(2)),
@@ -902,11 +1073,14 @@ class _TextTabsState<T> extends State<TextTabs<T>> {
         ],
       ),
     );
-    return SingleChildScrollView(
-      controller: _scroll,
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      child: row,
+    return Padding(
+      padding: EdgeInsets.only(bottom: widget.bottom),
+      child: SingleChildScrollView(
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        child: row,
+      ),
     );
   }
 }
@@ -926,7 +1100,7 @@ class FillBar extends StatelessWidget {
     final p = context.pal;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: value.isNaN ? 0 : value.clamp(0.0, 1.0)),
-      duration: motionOf(context, Motion.settle),
+      duration: motionOf(context, Motion.fill),
       curve: Motion.glide,
       builder: (context, v, _) => CustomPaint(
         size: Size(double.infinity, height),
@@ -1085,7 +1259,7 @@ class Tally extends StatelessWidget {
 
 class _TallyPainter extends CustomPainter {
   _TallyPainter(this.count, this.t, this.color, this.k, this.perRow);
-  static const group = 40.0;
+  static const group = 37.0;
   final int count, perRow;
   final double t, k;
   final Color color;
@@ -1105,10 +1279,10 @@ class _TallyPainter extends CustomPainter {
       final x0 = (g % perRow) * group * k + 4 * k, y0 = (g ~/ perRow) * (30 * k + 8);
       final a = n < 4
           ? Offset(x0 + (n * 7.5 + q() * 1.6) * k, y0 + (3 + q() * 2) * k)
-          : Offset(x0 - 3 * k, y0 + (21 + q() * 2) * k);
+          : Offset(x0 - 4 * k, y0 + (21 + q() * 2) * k);
       final b = n < 4
           ? Offset(x0 + (n * 7.5 + q() * 2 - 1) * k, y0 + (25 + q() * 2) * k)
-          : Offset(x0 + 27 * k, y0 + (5 + q() * 2) * k);
+          : Offset(x0 + 28 * k, y0 + (5 + q() * 2) * k);
       final part = (shown - i).clamp(0.0, 1.0);
       if (part > 0) canvas.drawLine(a, Offset.lerp(a, b, part)!, ink);
     }
@@ -1116,4 +1290,128 @@ class _TallyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TallyPainter o) => o.count != count || o.t != t || o.color != color || o.k != k;
+}
+
+/// The search field: a grey well with an icon, and an ink line around it
+/// while it has the focus.
+class FindField extends StatefulWidget {
+  const FindField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    this.focusNode,
+    this.autofocus = false,
+    this.trailing,
+    this.onSubmitted,
+  });
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// A button at the end, shown while the field is empty.
+  final Widget? trailing;
+
+  @override
+  State<FindField> createState() => _FindFieldState();
+}
+
+class _FindFieldState extends State<FindField> {
+  late final _own = widget.focusNode == null ? FocusNode() : null;
+  FocusNode get _focus => widget.focusNode ?? _own!;
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, t = Theme.of(context).textTheme;
+    return ListenableBuilder(
+      listenable: Listenable.merge([_focus, widget.controller]),
+      builder: (context, _) => Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.only(left: 14),
+        decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.medium),
+        foregroundDecoration: _focus.hasFocus
+            ? BoxDecoration(
+                borderRadius: Radii.medium,
+                border: Border.all(color: p.ink, width: 2),
+              )
+            : null,
+        child: Row(
+          children: [
+            AppIcon(AppGlyph.search, size: 20, color: p.inkSoft),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _focus,
+                autofocus: widget.autofocus,
+                style: t.bodyLarge,
+                textInputAction: TextInputAction.search,
+                autocorrect: false,
+                onChanged: widget.onChanged,
+                onSubmitted: widget.onSubmitted,
+                decoration: InputDecoration(
+                  hintText: widget.hint,
+                  hintStyle: t.bodyLarge?.copyWith(color: p.inkSoft),
+                  filled: false,
+                  isCollapsed: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+              ),
+            ),
+            if (widget.controller.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Clear',
+                onPressed: () {
+                  widget.controller.clear();
+                  widget.onChanged('');
+                },
+                icon: AppIcon(AppGlyph.close, size: 18, color: p.inkSoft),
+              )
+            else
+              widget.trailing ?? const SizedBox(width: 14),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small button that floats on a picture, such as "Turn" on the body.
+class PillButton extends StatelessWidget {
+  const PillButton({super.key, required this.label, required this.onTap, this.glyph});
+  final String label;
+  final VoidCallback onTap;
+  final AppGlyph? glyph;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Pressable(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: BorderRadius.circular(22)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (glyph != null) ...[AppIcon(glyph!, size: 18), const SizedBox(width: 6)],
+            Text(label, style: Theme.of(context).textTheme.titleSmall!.sized(14)),
+          ],
+        ),
+      ),
+    );
+  }
 }

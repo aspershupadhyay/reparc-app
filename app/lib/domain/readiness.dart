@@ -177,7 +177,7 @@ Readiness readinessOf(ReadinessInput i) {
       : low.length == 1
       ? (Verdict.steady, 'Do your plan and stop each set with 2 to 3 reps left. ${_why(low)}')
       : known >= 2
-      ? (Verdict.ready, 'All $known signals are in your normal range.')
+      ? (Verdict.ready, 'None of your $known signals is worse than your normal.')
       : (Verdict.unknown, 'Answer the check-in each morning, or connect a watch.');
   return Readiness(verdict: v, advice: advice, signals: signals);
 }
@@ -195,7 +195,11 @@ String _why(List<SignalKind> low) {
   return '${s[0].toUpperCase()}${s.substring(1)}.';
 }
 
-String _n(double v, [int d = 0]) => v.toStringAsFixed(d);
+String _n(double v, [int d = 0]) {
+  final s = v.toStringAsFixed(d);
+  // 1,478, as everywhere else in the app.
+  return v.abs() < 1000 ? s : s.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+}
 
 Signal? _feeling(ReadinessInput i) {
   final c = i.checkIns.where((c) => c.day == i.today).lastOrNull;
@@ -349,8 +353,9 @@ Signal? _load(ReadinessInput i) {
   );
 }
 
-/// "7 h 25 min".
+/// "7 h 25 min", "8 h", or "20 min".
 String fmtHours(double h) {
   final m = (h * 60).round();
+  if (m < 60) return '$m min';
   return m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${m % 60} min';
 }

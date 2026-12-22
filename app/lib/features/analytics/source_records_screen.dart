@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/chalk.dart';
 import '../../core/dates.dart';
 import '../../core/format.dart';
-import '../../core/tokens.dart';
 import '../../core/widgets.dart';
+import '../../domain/analytics.dart';
+import '../../data/database.dart';
 import '../../data/meal_repository.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -20,85 +21,73 @@ class SourceRecordsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = Theme.of(context).textTheme;
     final progress = ref.watch(progressProvider((parseDayKey(from), parseDayKey(to))));
     final workouts = kind == 'workouts';
     final showEnergy = ref.watch(currentSettingsProvider).showEnergy;
-    return Scaffold(
-      appBar: AppBar(title: Text(workouts ? 'Workout records' : 'Meal records')),
-      body: AsyncBody(
-        value: progress,
-        builder: (p) {
-          final header = Padding(
-            padding: const EdgeInsets.only(bottom: Space.m),
-            child: Text('${fmtDayLong(p.fromDay)} to ${fmtDayLong(p.toDay)}', style: t.bodySmall),
-          );
-          if (workouts) {
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
-              children: [
-                header,
-                if (p.sessions.isEmpty)
-                  const EmptyState(
-                    icon: LucideIcons.history,
-                    title: 'No saved workouts',
-                    body: 'No workout was saved in this range.',
-                  ),
-                for (final s in p.sessions)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(s.session.name),
-                    subtitle: Text(
-                      '${fmtDayShort(p.sessionDay(s.session))} · ${s.completedSets} sets done · ${s.session.status.label}',
-                    ),
-                    trailing: const Icon(LucideIcons.chevronRight, size: IconSizes.s),
-                    onTap: () => context.go('/workout/session/${s.session.id}'),
-                  ),
-              ],
-            );
-          }
-          final byDay = <String, List<dynamic>>{};
-          for (final m in p.meals) {
-            (byDay[m.day] ??= []).add(m);
-          }
-          final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
+    return AppPage(
+      title: workouts ? 'Workouts' : 'Food log',
+      back: true,
+      children: [
+        AsyncBody(
+          value: progress,
+          builder: (p) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              header,
-              if (days.isEmpty)
-                const EmptyState(
-                  icon: LucideIcons.utensils,
-                  title: 'No meal records',
-                  body: 'No food was logged in this range.',
-                ),
-              for (final d in days) ...[
-                SectionHeader(
-                  fmtDayLong(parseDayKey(d)),
-                  action: TextButton(onPressed: () => context.go('/meal?day=$d'), child: const Text('Open day')),
-                ),
-                for (final m in p.meals.where((m) => m.day == d))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(m.name),
-                    subtitle: Text(
-                      [
-                        fmtWithUnit(m.amount, m.amountUnit, maxDecimals: 2),
-                        if (showEnergy)
-                          m.input.eaten.energyKcal == null
-                              ? 'energy not recorded'
-                              : '${fmtNum(m.input.eaten.energyKcal, maxDecimals: 0)} kcal',
-                        if (m.isEstimate) 'estimate',
-                        m.status == MealStatus.eaten ? 'eaten' : 'planned, not counted',
-                        m.source,
-                      ].join(' · '),
-                    ),
-                  ),
-              ],
+              PageTitle(
+                workouts ? 'Workouts' : 'Food log',
+                sub: '${fmtDayLong(p.fromDay)} to ${fmtDayLong(p.toDay)}',
+              ),
+              if (workouts) ..._workouts(context, p) else ..._meals(context, p, showEnergy),
             ],
-          );
-        },
-      ),
+          ),
+        ),
+      ],
     );
+  }
+
+  List<Widget> _workouts(BuildContext context, ProgressSummary p) => [
+    if (p.sessions.isEmpty) Text('No workout was saved in this range.', style: Theme.of(context).textTheme.bodyLarge),
+    for (final (i, s) in p.sessions.indexed)
+      LineRow(
+        title: s.session.name,
+        sub: '${fmtDayShort(p.sessionDay(s.session))} · ${s.completedSets} sets',
+        value: s.session.status == SessionStatus.finished ? null : s.session.status.label,
+        chevron: true,
+        last: i == p.sessions.length - 1,
+        onTap: () => context.go('/workout/session/${s.session.id}'),
+      ),
+  ];
+
+  List<Widget> _meals(BuildContext context, ProgressSummary p, bool showEnergy) {
+    final byDay = <String, List<MealEntry>>{};
+    for (final m in p.meals) {
+      (byDay[m.day] ??= []).add(m);
+    }
+    final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
+    return [
+      if (days.isEmpty) Text('No food was logged in this range.', style: Theme.of(context).textTheme.bodyLarge),
+      for (final d in days) ...[
+        SectionTitle(
+          fmtDayLong(parseDayKey(d)),
+          action: TextButton(onPressed: () => context.go('/meal?day=$d'), child: const Text('Open')),
+        ),
+        for (final (i, m) in byDay[d]!.indexed)
+          LineRow(
+            title: m.name,
+            sub: [
+              fmtWithUnit(m.amount, m.amountUnit, maxDecimals: 2),
+              if (m.isEstimate) 'estimate',
+              if (m.status != MealStatus.eaten) 'planned, not counted',
+              m.source,
+            ].join(' · '),
+            value: !showEnergy
+                ? null
+                : m.input.eaten.energyKcal == null
+                ? missingText
+                : '${fmtNum(m.input.eaten.energyKcal, maxDecimals: 0)} kcal',
+            last: i == byDay[d]!.length - 1,
+          ),
+      ],
+    ];
   }
 }

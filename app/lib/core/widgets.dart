@@ -329,11 +329,10 @@ class PillTabs<T> extends StatelessWidget {
     this.compact = false,
   });
 
-  /// A smaller, quieter control for a secondary choice under a main one,
-  /// such as a time range under a section switch.
+  /// Kept for callers. Every segment has the same size.
   final bool compact;
   final List<T> values;
-  final T selected;
+  final T? selected;
   final String Function(T) label;
   final IconData Function(T)? icon;
   final ValueChanged<T> onChanged;
@@ -342,84 +341,88 @@ class PillTabs<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final t = Theme.of(context).textTheme;
-    final i = values.indexOf(selected);
-    return Container(
-      padding: const EdgeInsets.all(3),
+    final i = selected == null ? -1 : values.indexOf(selected as T);
+    return DecoratedBox(
       decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.medium),
-      child: Stack(
-        children: [
-          if (i >= 0)
-            Positioned.fill(
-              child: AnimatedAlign(
-                duration: motionOf(context, Motion.page),
-                curve: Motion.glide,
-                alignment: Alignment(values.length < 2 ? 0 : -1 + 2 * i / (values.length - 1), 0),
-                child: FractionallySizedBox(
-                  widthFactor: 1 / values.length,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: p.brightness == Brightness.dark ? p.track : p.surface,
-                      borderRadius: BorderRadius.circular(11),
-                      boxShadow: [
-                        if (p.brightness == Brightness.light)
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Stack(
+          children: [
+            if (i >= 0)
+              Positioned.fill(
+                child: AnimatedAlign(
+                  duration: motionOf(context, Motion.page),
+                  curve: Motion.glide,
+                  alignment: Alignment(values.length < 2 ? 0 : -1 + 2 * i / (values.length - 1), 0),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / values.length,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: p.bg,
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.10),
-                            blurRadius: 4,
+                            color: Colors.black.withValues(alpha: 0.13),
+                            blurRadius: 3,
                             offset: const Offset(0, 1),
                           ),
-                      ],
+                        ],
+                      ),
+                      child: const SizedBox.expand(),
                     ),
-                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
-            ),
-          Row(
-            children: [
-              for (final v in values)
-                Expanded(
-                  child: Semantics(
-                    selected: v == selected,
-                    button: true,
-                    label: label(v),
-                    onTap: () => onChanged(v),
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        if (v != selected) HapticFeedback.selectionClick();
-                        onChanged(v);
-                      },
-                      child: Container(
-                        constraints: BoxConstraints(minHeight: compact ? 38 : 44),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (icon != null) ...[
-                              Icon(icon!(v), size: 16, color: p.ink),
-                              const SizedBox(width: 6),
-                            ],
-                            // Shrinks a little instead of cutting the label off.
-                            Flexible(
-                              child: OneLine(
-                                label(v),
-                                style: (v == selected ? t.labelMedium : t.bodyMedium)?.copyWith(
-                                  color: v == selected ? p.ink : p.inkSoft,
-                                  fontSize: compact ? 13 : 15,
+            Row(
+              children: [
+                for (final v in values)
+                  Expanded(
+                    child: Semantics(
+                      selected: v == selected,
+                      button: true,
+                      label: label(v),
+                      onTap: () => onChanged(v),
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (v != selected) HapticFeedback.selectionClick();
+                          onChanged(v);
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (icon != null) ...[
+                                Icon(icon!(v), size: 16, color: v == selected ? p.ink : p.inkSoft),
+                                const SizedBox(width: 6),
+                              ],
+                              // Shrinks a little instead of cutting the label off.
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: AnimatedDefaultTextStyle(
+                                    duration: motionOf(context, Motion.standard),
+                                    style: v == selected
+                                        ? t.labelMedium!
+                                        : t.labelMedium!.weight(FontWeight.w500).copyWith(color: p.inkSoft),
+                                    child: Text(label(v), maxLines: 1, softWrap: false),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -519,7 +522,10 @@ class Tag extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 4)],
-          Text(text, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg)),
+          // Flexible: with large text a long label wraps instead of leaving the screen.
+          Flexible(
+            child: Text(text, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg)),
+          ),
         ],
       ),
     );
@@ -534,6 +540,8 @@ class AsyncBody<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Data that is being read again stays on screen: no flash of a spinner.
+    if (value.hasValue && !value.hasError) return builder(value.requireValue);
     return switch (value) {
       AsyncData(:final value) => builder(value),
       AsyncError(:final error) => Center(
@@ -680,7 +688,8 @@ void showMessage(BuildContext context, String text, {String? actionLabel, VoidCa
 SnackBar messageBar(String text, {String? actionLabel, VoidCallback? onAction}) => SnackBar(
   content: Text(text),
   persist: false,
-  duration: Duration(seconds: actionLabel == null ? 3 : 5),
+  duration: const Duration(milliseconds: 4200),
+  padding: EdgeInsets.fromLTRB(18, 4, actionLabel == null ? 18 : 8, 4),
   action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
 );
 
@@ -721,8 +730,72 @@ Future<T?> showAppSheet<T>(BuildContext context, WidgetBuilder builder) {
       still: reduceMotion(context),
       builder: (context) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: builder(context),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _Grab(),
+            Flexible(child: builder(context)),
+          ],
+        ),
       ),
+    ),
+  );
+}
+
+/// The sheet leaves as it came: fast first, then softly.
+const _leave = FlippedCurve(Motion.glide);
+
+/// The handle on top of a sheet.
+class _Grab extends StatelessWidget {
+  const _Grab();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 28,
+    child: Center(
+      child: Container(
+        width: 38,
+        height: 5,
+        decoration: BoxDecoration(color: context.pal.track, borderRadius: BorderRadius.circular(3)),
+      ),
+    ),
+  );
+}
+
+/// What a sheet holds: a title, then its parts, with the sheet's margins.
+/// It scrolls when it does not fit.
+class SheetBody extends StatelessWidget {
+  const SheetBody({super.key, this.title, this.center = false, required this.children});
+  final String? title;
+  final bool center;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      Space.gutter,
+      2,
+      Space.gutter,
+      math.max(26, MediaQuery.paddingOf(context).bottom + Space.s),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (title != null) ...[
+          Semantics(
+            header: true,
+            child: Text(
+              title!,
+              textAlign: center ? TextAlign.center : TextAlign.start,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        ...children,
+      ],
     ),
   );
 }
@@ -742,10 +815,10 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
          sheetAnimationStyle: still
              ? AnimationStyle.noAnimation
              : const AnimationStyle(
-                 duration: Motion.page,
-                 reverseDuration: Motion.expanded,
+                 duration: Motion.push,
+                 reverseDuration: Motion.push,
                  curve: Motion.glide,
-                 reverseCurve: Curves.easeInCubic,
+                 reverseCurve: _leave,
                ),
        );
 
@@ -776,7 +849,7 @@ class _StepBack extends StatelessWidget {
       animation: animation,
       child: RepaintBoundary(child: child),
       builder: (_, child) {
-        final v = Curves.easeOutCubic.transform(animation.value.clamp(0.0, 1.0));
+        final v = Motion.glide.transform(animation.value.clamp(0.0, 1.0));
         return Transform.translate(
           offset: Offset(0, 10 * v),
           child: Transform.scale(

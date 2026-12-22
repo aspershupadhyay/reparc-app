@@ -171,9 +171,17 @@ const methods = [
     id: 'strength',
     title: 'Estimated one-rep max',
     how:
-        'The middle of the Epley and Brzycki formulas, from your best set of 1 to 10 reps that day. A change is called '
-        'up or down only when it is larger than the scatter of your days.',
+        'The middle of the Epley and Brzycki formulas, from your best set of 1 to 10 reps that day. An exercise you '
+        'always do for more than 10 reps shows its heaviest weight instead. A change is called up or down only when it '
+        'is larger than the scatter of your days.',
     limits: 'An estimate is not a test. It is less exact as the reps go up, so sets over 10 reps are left out.',
+    sources: [
+      Source(
+        'Reynolds et al. 2006, one-rep max from sets of 5, 10, and 20',
+        'https://www.unm.edu/~rrobergs/478RMStrengthPrediction.pdf',
+      ),
+      Source('Mayhew et al. 2008, prediction before and after training', 'https://pubmed.ncbi.nlm.nih.gov/18714230/'),
+    ],
   ),
   Method(
     id: 'volume',

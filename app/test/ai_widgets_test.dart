@@ -18,13 +18,6 @@ import 'package:reparc/features/intro/intro.dart';
 
 import 'helpers.dart';
 
-class MemorySecrets implements SecretStore {
-  final values = <String, String>{};
-  @override
-  Future<String?> read(String key) async => values[key];
-  @override
-  Future<void> write(String key, String? value) async => value == null ? values.remove(key) : values[key] = value;
-}
 
 void main() {
   late AppDatabase db;

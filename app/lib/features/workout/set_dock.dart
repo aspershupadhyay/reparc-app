@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/dial.dart';
 import '../../core/format.dart';
 import '../../core/motion.dart';
 import '../../core/palette.dart';
@@ -18,7 +19,6 @@ import '../../data/workout_repository.dart';
 import '../../domain/set_hints.dart';
 import 'guide_controller.dart';
 import 'live_set.dart';
-import 'step_dial.dart';
 
 /// Shows and changes the set being done, at the bottom of the live workout
 /// where the thumb is (handbook 4.15).
@@ -248,6 +248,7 @@ class _Dials extends ConsumerWidget {
           Expanded(
             flex: 3,
             child: StepDial(
+              onPanel: true,
               label: 'Weight, ${s.unit}',
               value: s.load,
               stops: loadStops(s.kind, s.unit, s.plates, bar),
@@ -265,6 +266,7 @@ class _Dials extends ConsumerWidget {
           Expanded(
             flex: 2,
             child: StepDial(
+              onPanel: true,
               label: 'Reps',
               value: s.reps?.toDouble(),
               stops: repStops,

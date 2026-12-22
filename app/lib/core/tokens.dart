@@ -15,7 +15,7 @@ abstract final class Space {
   static const gutter = 20.0;
 
   /// Space above a new section.
-  static const section = 40.0;
+  static const section = 44.0;
 }
 
 abstract final class Radii {
@@ -37,19 +37,28 @@ abstract final class IconSizes {
 /// Minimum touch target in logical pixels.
 const double minTarget = 48;
 
-/// Motion tokens. These are proposed starting values (handbook 3.11).
+/// Motion tokens, from the accepted Chalk prototype (handbook 3.11, D-040).
 abstract final class Motion {
-  static const quick = Duration(milliseconds: 120);
+  /// A press.
+  static const quick = Duration(milliseconds: 160);
   static const standard = Duration(milliseconds: 200);
   static const expanded = Duration(milliseconds: 280);
   static const chart = Duration(milliseconds: 220);
 
-  /// A new page, a tab change, a sheet.
+  /// A change of tab, a segment, the line under a word.
   static const page = Duration(milliseconds: 340);
 
-  /// Rolling digits, bars and rings that fill, a line that draws itself.
-  static const settle = Duration(milliseconds: 620);
-  static const draw = Duration(milliseconds: 900);
+  /// A page that opens over another, and a sheet.
+  static const push = Duration(milliseconds: 460);
+
+  /// Rolling digits.
+  static const settle = Duration(milliseconds: 600);
+
+  /// A bar or a ring that fills.
+  static const fill = Duration(milliseconds: 700);
+
+  /// A line that draws itself.
+  static const draw = Duration(milliseconds: 1000);
 
   static const enter = Curves.easeOut;
   static const exit = Curves.easeIn;

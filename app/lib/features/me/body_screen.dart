@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/dates.dart';
+import '../../core/dial.dart';
 import '../../core/format.dart';
 import '../../core/palette.dart';
 import '../../core/theme.dart';
@@ -12,6 +13,35 @@ import '../../data/body_repository.dart';
 import '../../data/providers.dart';
 import '../../domain/nutrition.dart';
 import '../../domain/targets.dart';
+
+/// Asks for today's weight on a dial that starts at the last one, and saves
+/// it with the profile, so the targets follow.
+Future<void> showWeightSheet(BuildContext context, WidgetRef ref) async {
+  final settings = ref.read(currentSettingsProvider), unit = settings.loadUnit;
+  final list = await ref.read(bodyRepoProvider).weights();
+  if (!context.mounted) return;
+  final last = list.isEmpty ? settings.profile.weightKg : toKg(list.last.value, list.last.unit);
+  final step = unit == 'lb' ? 0.2 : 0.1;
+  final start = last == null ? (unit == 'lb' ? 160.0 : 72.0) : (fromKg(last, unit) * 10).round() / 10;
+  final v = await showDialSheet(
+    context,
+    title: 'Your weight',
+    label: '$unit today',
+    note: list.isEmpty
+        ? null
+        : 'Last: ${fmtNum(fromKg(last!, unit))} $unit on ${fmtDayShort(parseDayKey(list.last.day))}',
+    value: last == null ? null : start,
+    start: start,
+    stops: stopsBetween(unit == 'lb' ? 60 : 25, unit == 'lb' ? 660 : 300, step),
+    unit: unit,
+  );
+  if (v == null || !context.mounted) return;
+  await guardedWrite(context, () async {
+    await ref.read(bodyRepoProvider).addWeight(v, unit);
+    final p = ref.read(currentSettingsProvider).profile;
+    await ref.read(settingsRepoProvider).setProfile(p.withWeight(toKg(v, unit)));
+  }, success: 'Weight saved');
+}
 
 /// Me → Body and goals: what the user tells the app about themselves, the
 /// daily targets that come from it, and body weight check-ins.

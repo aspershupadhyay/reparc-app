@@ -141,13 +141,22 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('Analytics has separate Workout and Meal tabs', (tester) async {
+  testWidgets('Analytics has a view for each part, and each is one tap away', (tester) async {
     await pumpApp(tester, at: '/analytics');
-    expect(find.text('Finish a workout to see your lifts'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Meal'));
-    await tester.pumpAndSettle();
-    expect(find.text('Daily average'), findsOneWidget);
-    expect(find.text('Finish a workout to see your lifts'), findsNothing);
+    for (final (label, opens) in [
+      ('Training', 'No workouts yet'),
+      ('Heart', 'No active minutes in the last 7 days'),
+      ('Sleep', 'See your nights'),
+      ('Food', 'No food logged in 30 days'),
+      ('Body', 'No weight logged yet'),
+      ('Today', 'Not enough to say yet'),
+    ]) {
+      await tester.ensureVisible(find.text(label).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+      expect(find.text(opens), findsOneWidget, reason: label);
+    }
     await unmount(tester);
   });
 

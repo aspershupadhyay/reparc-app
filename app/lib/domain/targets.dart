@@ -95,6 +95,17 @@ class Profile {
   /// User's own protein ratio. Null uses the goal's default.
   final double? proteinPerKg;
 
+  Profile withWeight(double? kg) => Profile(
+    sex: sex,
+    ageYears: ageYears,
+    heightCm: heightCm,
+    weightKg: kg,
+    activity: activity,
+    goal: goal,
+    diet: diet,
+    proteinPerKg: proteinPerKg,
+  );
+
   /// True when there is enough to calculate energy.
   bool get isComplete =>
       sex != null && ageYears != null && heightCm != null && weightKg != null && activity != null && goal != null;

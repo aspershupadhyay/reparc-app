@@ -59,6 +59,9 @@ String metaLine(Iterable<String> parts) =>
     parts.where((x) => x.isNotEmpty).map((x) => x.length <= 14 ? x.replaceAll(' ', '\u00A0') : x).join('\u00A0· ');
 
 String fmtDayLong(DateTime d) => DateFormat('EEEE, d MMMM y').format(d);
+
+/// "Monday 22 December", for a page that is always about today.
+String fmtDate(DateTime d) => DateFormat('EEEE d MMMM').format(d);
 String fmtDayShort(DateTime d) => DateFormat('EEE d MMM').format(d);
 String fmtDayMonth(DateTime d) => DateFormat('d MMM').format(d);
 String fmtTime(DateTime d) => DateFormat.jm().format(d);

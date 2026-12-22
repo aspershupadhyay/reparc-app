@@ -103,7 +103,7 @@ class Palette extends ThemeExtension<Palette> {
     track: Color(0xFFDDDEE2),
     bar: Color(0xFFC6C8CE),
     ink: Color(0xFF111214),
-    inkSoft: Color(0xFF5E6167),
+    inkSoft: Color(0xFF62656B),
     inverse: Color(0xFFFFFFFF),
     sheet: Color(0xFFFBFBFC),
     dish: Color(0xFFFFFFFF),
@@ -300,6 +300,28 @@ abstract final class PlateColors {
   /// Steel from light to shade, for the round bar.
   static const rod = [Color(0xFF8B8D96), Color(0xFFECEEF1), Color(0xFFB9BBC3), Color(0xFF6F717A)];
   static const rodStops = [0.0, 0.3, 0.55, 1.0];
+  static const shine = Color(0xFFDFE1E6);
+
+  /// The plates of a weight stack: lifted, and left behind.
+  static const stackOn = Color(0xFF5A5D65);
+  static const stackOff = Color(0xFF8F929A);
 
   static const all = [red, blue, yellow, green, white, steelPlate, chrome, steel, collar, rubberEdge];
+}
+
+/// The 3D body's own greys: the clay, the muscles that are lit, and the
+/// light on its outline. From the accepted prototype.
+abstract final class Clay {
+  static const light = (
+    clay: Color(0xFFD9DADE),
+    lit: Color(0xFF17181B),
+    rim: Color.from(alpha: 1, red: 0.05, green: 0.05, blue: 0.055),
+    dark: false,
+  );
+  static const dark = (
+    clay: Color(0xFF8B8E96),
+    lit: Color(0xFFF4F5F6),
+    rim: Color.from(alpha: 1, red: 0.16, green: 0.165, blue: 0.18),
+    dark: true,
+  );
 }

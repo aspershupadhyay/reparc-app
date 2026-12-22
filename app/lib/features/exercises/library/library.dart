@@ -692,6 +692,18 @@ BodyArea? areaForCatalogId(String? catalogId, ExerciseLibrary? lib) => targetFor
 Muscle? targetForCatalogId(String? catalogId, ExerciseLibrary? lib) =>
     catalogById[catalogId]?.primary.first ?? lib?.forCatalogId(catalogId)?.target;
 
+/// Muscles an exercise trains directly, and those that help. Null for the
+/// user's own exercises, whose muscles are free text.
+({Set<Muscle> direct, Set<Muscle> helper})? musclesForCatalogId(String? catalogId, ExerciseLibrary? lib) {
+  if (catalogById[catalogId] case final e?) return (direct: e.primary, helper: e.secondary);
+  final e = lib?.forCatalogId(catalogId);
+  if (e == null) return null;
+  return (
+    direct: {if (e.primary.isEmpty) e.target else for (final m in e.primary) targetMuscle(m, e.name)},
+    helper: {for (final m in e.secondary) targetMuscle(m, e.name)},
+  );
+}
+
 /// Screen that explains a saved exercise's `catalogId`, or null. Uses the
 /// top-level routes so it also opens above the live workout.
 String? guideRouteFor(String? catalogId) {

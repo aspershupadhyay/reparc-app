@@ -9,6 +9,7 @@ import 'package:reparc/core/clock.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/providers.dart';
 import 'package:reparc/data/settings_repository.dart';
+import 'package:reparc/domain/sleep.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/health/health_service.dart';
 import 'package:reparc/health/live_steps.dart';
@@ -131,16 +132,16 @@ void main() {
     expect(find.text('Steps'), findsWidgets);
     expect(find.text('Allow all'), findsNothing, reason: 'Not Me → Health apps');
     expect(find.text('Day by day'), findsOneWidget);
-    expect(find.text('6,161 steps'), findsWidgets, reason: 'The average over the 2 days with data');
+    expect(find.bySemanticsLabel(RegExp('6,161 steps')), findsWidgets, reason: 'The average of the 2 days with data');
     expect(find.textContaining('2 of 30 days'), findsOneWidget);
     await unmount(tester);
   });
 
   testWidgets('a trend whose health type is off connects it on the same page', (tester) async {
     await pumpApp(tester, '/trend/activeEnergy');
-    expect(find.text('Connect active energy'), findsOneWidget);
+    expect(find.text('Connect Test Health'), findsOneWidget);
     health.energy = {'2026-03-02': 420};
-    await tester.tap(find.text('Connect active energy'));
+    await tester.tap(find.text('Connect Test Health'));
     await tester.pumpAndSettle();
     expect(health.requested, [HealthFeature.activeEnergy]);
     expect(find.text('420 kcal'), findsWidgets);
@@ -151,9 +152,37 @@ void main() {
 
   testWidgets('Analytics shows steps a day and distance, with gaps for missing days', (tester) async {
     await pumpApp(tester, '/analytics');
-    expect(find.text('6,161'), findsOneWidget, reason: '(8000 + 4321) / 2 days with data');
-    expect(find.text('over 2 of 7 days'), findsOneWidget);
+    await tester.ensureVisible(find.text('Body'));
+    await tester.tap(find.text('Body'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('6,161 a day')), findsWidgets, reason: '(8000 + 4321) / 2 days with data');
+    expect(find.textContaining('2 of 90 days with data'), findsOneWidget);
     expect(find.text('9.25 km'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('one tap connects sleep where it is missing, with one system sheet', (tester) async {
+    await pumpApp(tester, '/analytics');
+    await tester.ensureVisible(find.text('Sleep'));
+    await tester.tap(find.text('Sleep'));
+    await tester.pumpAndSettle();
+    health.sleepSpans = [
+      for (var i = 0; i < 4; i++)
+        SleepSpan(DateTime(2026, 2, 26 + i, 23), DateTime(2026, 2, 27 + i, 7), SleepStage.asleep, 'Watch'),
+    ];
+    await tester.tap(find.text('Connect Test Health'));
+    await tester.pumpAndSettle();
+    expect(health.requested, [HealthFeature.sleep], reason: 'Only what this view needs');
+    expect(find.text('4 of 4 nights reached 7 hours'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await unmount(tester);
+  });
+
+  testWidgets('a health store that fails says so, and never shows zero', (tester) async {
+    await tester.runAsync(() => SettingsRepository(db).setHealth('sleep', true));
+    health.broken = true;
+    await pumpApp(tester, '/analytics');
+    expect(find.textContaining('did not answer'), findsOneWidget);
     await unmount(tester);
   });
 }

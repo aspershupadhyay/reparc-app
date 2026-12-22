@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 import '../../core/format.dart';
 import '../../core/motion.dart';
 import '../../core/palette.dart';
+import '../../core/steel.dart';
 import '../../core/theme.dart';
-import '../../core/tokens.dart';
 import '../../domain/plates.dart';
 
-/// The weight as the real thing: a bar with the plates on it, or a dumbbell
-/// (handbook 4.15).
+/// The weight as the real thing: a bar with the plates on it, a dumbbell, or
+/// a weight stack (handbook 4.15). Drawn as in the accepted prototype, on a
+/// picture 390 wide.
 ///
 /// - Plate sizes follow real plates, so the drawing matches the rack.
 /// - Plates slide on and off when the weight changes.
@@ -28,7 +29,8 @@ class LoadedBar extends StatefulWidget {
     this.weight,
     this.effort = 0,
     this.gap = 0,
-    this.height = 132,
+    this.height = 168,
+    this.bend,
   });
 
   final LoadKind kind;
@@ -46,6 +48,10 @@ class LoadedBar extends StatefulWidget {
   /// Width kept free in the middle.
   final double gap;
   final double height;
+
+  /// Degrees each side hangs down. Worked out from [effort] when null; the
+  /// end of a workout lets the bar swing with it.
+  final double? bend;
 
   @override
   State<LoadedBar> createState() => _LoadedBarState();
@@ -69,7 +75,7 @@ class _Plate {
 }
 
 class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: Motion.expanded, value: 1);
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1);
 
   /// No move is running: everything is in its place.
   bool _still = true;
@@ -80,12 +86,13 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
   double _size0 = 0;
   double _size1 = 0;
 
-  double get _t => _still ? 1 : Motion.enter.transform(_c.value);
+  /// Plates shoot a little past their place and seat.
+  double get _t => _still ? 1 : const Cubic(0.22, 1.25, 0.36, 1).transform(_c.value);
 
   static double _bendFor(double effort) {
     // Flat to half of the user's best, then more and more.
     final e = ((effort - 0.5) / 0.5).clamp(0.0, 1.0);
-    return 0.07 * e * e;
+    return 3.6 * math.pi / 180 * e * e;
   }
 
   @override
@@ -131,11 +138,11 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
     for (final p in to) {
       final j = animate ? now.indexWhere((n) => n.weight == p.weight, i) : -1;
       if (j < 0) {
-        next.add(_Plate(p.weight, animate ? p.x + 56 : p.x, p.x, p.w, p.w, animate ? 0 : 1, 1));
+        next.add(_Plate(p.weight, animate ? p.x + 70 : p.x, p.x, p.w, p.w, animate ? 0 : 1, 1));
         continue;
       }
       for (final gone in now.sublist(i, j)) {
-        next.add(_Plate(gone.weight, gone.x, gone.x + 56, gone.w, gone.w, gone.a, 0));
+        next.add(_Plate(gone.weight, gone.x, gone.x + 64, gone.w, gone.w, gone.a, 0));
       }
       final n = now[j];
       next.add(_Plate(p.weight, n.x, p.x, n.w, p.w, n.a, 1));
@@ -143,7 +150,7 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
     }
     if (animate) {
       for (final gone in now.sublist(math.min(i, now.length))) {
-        next.add(_Plate(gone.weight, gone.x, gone.x + 56, gone.w, gone.w, gone.a, 0));
+        next.add(_Plate(gone.weight, gone.x, gone.x + 64, gone.w, gone.w, gone.a, 0));
       }
     }
     _plates = next;
@@ -159,7 +166,7 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
   /// thinner, so the bar always fits.
   static List<({double weight, double x, double w})> _layout(List<double> perSide, String unit, double room) {
     const gap = 1.5;
-    final widths = [for (final p in perSide) _thickness(p, unit)];
+    final widths = [for (final p in perSide) plateThickness(p, unit)];
     final total = widths.fold(0.0, (a, w) => a + w + gap);
     final k = total > room && total > 0 ? room / total : 1.0;
     final out = <({double weight, double x, double w})>[];
@@ -171,22 +178,11 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
     return out;
   }
 
-  /// Drawn thickness in logical pixels, from real steel plates.
-  static double _thickness(double p, String unit) {
-    final kg = unit == 'lb' ? p * 0.4536 : p;
-    if (kg >= 24) return 17;
-    if (kg >= 18) return 15;
-    if (kg >= 14) return 14;
-    if (kg >= 9) return 13;
-    if (kg >= 4) return 11;
-    return kg >= 2 ? 9 : 7;
-  }
-
   /// Head size of a dumbbell, 0 to 1, from its weight.
   static double _dumbbellSize(double? w, String unit) {
     if (w == null) return 0.35;
     final kg = unit == 'lb' ? w * 0.4536 : w;
-    return math.pow((kg / 50).clamp(0.0, 1.0), 0.45).toDouble().clamp(0.22, 1.0);
+    return math.pow((kg / 50).clamp(0.0, 1.0), 0.45).toDouble();
   }
 
   @override
@@ -200,7 +196,10 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
         width: double.infinity,
         child: LayoutBuilder(
           builder: (context, box) {
-            final room = _BarPainter.plateRoom(box.maxWidth, widget.gap);
+            // The picture is 390 wide whatever the screen; the clock's gap is
+            // given in screen pixels.
+            final k = box.maxWidth / 390, gap = k <= 0 ? 0.0 : widget.gap / k;
+            final room = _BarPainter.plateRoom(gap);
             if (room != _room) {
               // The first layout, or a new width: no slide.
               _room = room;
@@ -214,14 +213,16 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
                   painter: _BarPainter(
                     kind: widget.kind,
                     unit: widget.unit,
-                    gap: widget.gap,
+                    gap: gap,
+                    weight: widget.weight ?? 0,
+                    soft: context.pal.inkSoft,
                     plates: [
                       for (final p in _plates) (weight: p.weight, x: p.x(t), w: p.w(t), a: p.a(t)),
                     ],
-                    bend: _bend0 + (_bend1 - _bend0) * t,
+                    bend: widget.bend == null ? _bend0 + (_bend1 - _bend0) * t : widget.bend! * math.pi / 180,
                     size01: _size0 + (_size1 - _size0) * t,
                     number: widget.kind == LoadKind.dumbbell && widget.weight != null ? fmtNum(widget.weight) : null,
-                    style: Theme.of(context).textTheme.titleSmall!.weight(FontWeight.w700).tabular,
+                    style: Theme.of(context).textTheme.labelLarge!.weight(FontWeight.w700).tabular,
                   ),
                 );
               },
@@ -233,8 +234,9 @@ class _LoadedBarState extends State<LoadedBar> with SingleTickerProviderStateMix
   }
 
   String _semantics() {
-    if (widget.kind == LoadKind.dumbbell) {
-      return widget.weight == null ? 'Dumbbell' : 'Dumbbell, ${speakWithUnit(widget.weight, widget.unit)}';
+    if (widget.kind == LoadKind.dumbbell || widget.kind == LoadKind.stack) {
+      final what = widget.kind == LoadKind.stack ? 'Weight stack' : 'Dumbbell';
+      return widget.weight == null ? what : '$what, ${speakWithUnit(widget.weight, widget.unit)}';
     }
     final b = widget.load;
     if (b == null) return 'Bar';
@@ -248,16 +250,18 @@ class _BarPainter extends CustomPainter {
     required this.kind,
     required this.unit,
     required this.gap,
+    required this.weight,
     required this.plates,
     required this.bend,
     required this.size01,
     required this.number,
     required this.style,
+    required this.soft,
   });
 
   final LoadKind kind;
   final String unit;
-  final double gap;
+  final double gap, weight;
   final List<({double weight, double x, double w, double a})> plates;
 
   /// Droop of each side, in radians.
@@ -265,180 +269,130 @@ class _BarPainter extends CustomPainter {
   final double size01;
   final String? number;
   final TextStyle style;
+  final Color soft;
 
-  static const _shaft = 14.0; // bare bar between the middle and the collar
-  static const _collar = 5.0;
-  static const _clip = 9.0;
-  static const _end = 14.0; // sleeve past the clip
-  static const _margin = 10.0;
-
-  static double plateRoom(double width, double gap) {
-    final shaft = gap > 0 ? _shaft : width * 0.2;
-    return math.max(8, (width - gap) / 2 - shaft - _collar - _clip - _end - _margin);
-  }
-
-  /// Drawn height of a plate as a share of the biggest one, from real
-  /// calibrated plates (450 mm for 20 and 25 kg).
-  static double _diameter(double p, String unit) {
-    if (unit == 'lb') {
-      return switch (p) {
-        >= 45 => 1,
-        >= 35 => 0.84,
-        >= 25 => 0.7,
-        >= 10 => 0.54,
-        >= 5 => 0.43,
-        _ => 0.35,
-      };
-    }
-    return switch (p) {
-      >= 20 => 1,
-      >= 15 => 0.89,
-      >= 10 => 0.74,
-      >= 5 => 0.54,
-      >= 2.5 => 0.43,
-      _ => 0.35,
-    };
-  }
+  /// Where the sleeves start, from the middle.
+  static double reach(double gap) => math.max(84, gap > 0 ? gap / 2 + 14 : 84);
+  static double plateRoom(double gap) => math.max(8, 195 - reach(gap) - 36);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    if (kind == LoadKind.dumbbell) return _dumbbell(canvas, size, c);
-    final shaft = gap > 0 ? _shaft : size.width * 0.2;
+    final k = size.width / 390;
+    if (k <= 0) return;
+    canvas.scale(k);
+    final h = size.height / k;
+    canvas.translate(195, h / 2);
+    switch (kind) {
+      case LoadKind.dumbbell:
+        _dumbbell(canvas);
+      case LoadKind.stack:
+        _stack(canvas, h);
+      case LoadKind.barbell || LoadKind.ezBar:
+        _bar(canvas, h);
+      case LoadKind.none:
+    }
+  }
+
+  void _bar(Canvas canvas, double h) {
     // The bar curves down from the middle; each sleeve then carries on
     // straight, so the plates lean out with it.
-    final reach = gap / 2 + shaft;
-    final drop = reach * math.tan(bend) / 2;
+    final r = reach(gap), drop = r * math.tan(bend) / 2, g2 = gap / 2;
+    final curve = Path();
+    if (gap > 4) {
+      curve
+        ..moveTo(g2, drop * (g2 / r) * (g2 / r))
+        ..lineTo(r, drop);
+    } else if (kind == LoadKind.ezBar) {
+      // The bent grip of an EZ bar.
+      curve
+        ..moveTo(0, 0)
+        ..lineTo(r * 0.16, 0)
+        ..lineTo(r * 0.38, 9)
+        ..lineTo(r * 0.62, -3)
+        ..lineTo(r * 0.8, drop)
+        ..lineTo(r, drop);
+    } else {
+      curve
+        ..moveTo(0, 0)
+        ..quadraticBezierTo(r / 2, 0, r, drop);
+    }
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
     for (final side in const [1.0, -1.0]) {
       canvas
         ..save()
-        ..translate(c.dx, c.dy - drop * 0.5)
-        ..scale(side, 1);
-      final curve = Path()
-        ..moveTo(gap / 2, gap == 0 ? 0 : drop * math.pow(gap / 2 / reach, 2))
-        ..quadraticBezierTo((gap / 2 + reach) / 2, gap == 0 ? 0 : drop * 0.86, reach, drop);
-      canvas.drawPath(
-        curve,
-        Paint()
-          ..color = PlateColors.steel
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 6,
-      );
-      canvas
-        ..translate(reach, drop)
+        ..translate(0, -drop / 2)
+        ..scale(side, 1)
+        ..drawPath(
+          curve,
+          line
+            ..color = PlateColors.rod.first
+            ..strokeWidth = 7,
+        )
+        ..drawPath(
+          curve.shift(const Offset(0, -1)),
+          line
+            ..color = PlateColors.shine
+            ..strokeWidth = 2.4,
+        )
+        ..translate(r, drop)
         ..rotate(bend);
-      _side(canvas, size, shaft);
+      _sleeve(canvas, h);
       canvas.restore();
     }
   }
 
   /// One sleeve with its plates, from the collar at x 0 outward.
-  void _side(Canvas canvas, Size size, double shaft) {
-    final steel = Paint()..color = PlateColors.steel;
-    final shade = Paint()..color = PlateColors.collar;
-    if (kind == LoadKind.ezBar) {
-      // The bent grip of an EZ bar.
-      canvas.drawPath(
-        Path()
-          ..moveTo(-shaft, 0)
-          ..lineTo(-shaft * 0.65, -6)
-          ..lineTo(-shaft * 0.3, 6)
-          ..lineTo(0, 0),
-        Paint()
-          ..color = PlateColors.steel
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 6
-          ..strokeJoin = StrokeJoin.round,
-      );
-    }
-    const sleeve = _collar;
-    final sleeveEnd = sleeve + plateRoom(size.width, gap) + _clip + _end;
-    canvas
-      ..drawRRect(
-        RRect.fromLTRBAndCorners(
-          sleeve,
-          -5,
-          sleeveEnd,
-          5,
-          topRight: const Radius.circular(3),
-          bottomRight: const Radius.circular(3),
-        ),
-        steel,
-      )
-      ..drawRRect(RRect.fromLTRBR(0, -11, sleeve, 11, const Radius.circular(2)), shade);
-
-    // Plates, nearest the collar first.
-    final maxH = size.height / math.cos(bend) - 6;
-    var outer = sleeve + 1.5;
+  void _sleeve(Canvas canvas, double h) {
+    final room = plateRoom(gap), tall = math.min(h - 12, 146.0);
+    Steel.drawRod(canvas, Rect.fromLTWH(5, -5.5, room + 22, 11), 2.5);
+    Steel.drawRod(canvas, const Rect.fromLTWH(0, -12, 6, 24), 2);
+    var outer = 6.5;
     for (final p in plates) {
       if (p.a <= 0) continue;
-      final h = maxH * _diameter(p.weight, unit);
-      final x = sleeve + 1.5 + p.x;
-      final r = RRect.fromLTRBR(x, -h / 2, x + p.w, h / 2, Radius.circular(math.min(4, p.w / 3)));
-      final color = PlateColors.of(p.weight, unit);
-      canvas.drawRRect(r, Paint()..color = color.withValues(alpha: p.a));
-      if (p.w >= 6) {
-        // The raised rim and hub of a steel plate, seen from the side.
-        final line = Paint()
-          ..color = Colors.black.withValues(alpha: 0.22 * p.a)
-          ..strokeWidth = 1.5;
-        canvas
-          ..drawLine(Offset(x + p.w * 0.72, -h / 2 + 4), Offset(x + p.w * 0.72, h / 2 - 4), line)
-          ..drawLine(
-            Offset(x + p.w * 0.3, -h / 2 + 4),
-            Offset(x + p.w * 0.3, h / 2 - 4),
-            line..color = Colors.white.withValues(alpha: 0.28 * p.a),
-          );
-      }
-      outer = math.max(outer, x + (p.w + 1.5) * p.a);
+      final hh = tall * plateDiameter(p.weight, unit);
+      final box = Rect.fromLTWH(6.5 + p.x, -hh / 2, p.w, hh);
+      final r = RRect.fromRectAndRadius(box, Radius.circular(math.min(3.5, p.w / 3)));
+      final a = p.a.clamp(0.0, 1.0);
+      if (a < 1) canvas.saveLayer(box.inflate(1), Paint()..color = Color.fromRGBO(0, 0, 0, a));
+      canvas
+        ..drawRRect(r, Paint()..color = PlateColors.of(p.weight, unit))
+        ..drawRRect(r, Steel.edge(box));
+      if (a < 1) canvas.restore();
+      outer = math.max(outer, box.left + (p.w + 1.5) * a);
     }
     // The clip that holds them on.
-    if (plates.any((p) => p.a > 0)) {
-      canvas.drawRRect(RRect.fromLTRBR(outer, -9, outer + _clip, 9, const Radius.circular(2.5)), shade);
-    }
+    if (plates.any((p) => p.a > 0)) Steel.drawRod(canvas, Rect.fromLTWH(outer, -9.5, 9, 19), 2.5);
   }
 
-  void _dumbbell(Canvas canvas, Size size, Offset c) {
-    final room = (size.width - gap) / 2 - 8;
-    final h = (size.height - 8) * (0.36 + 0.64 * size01);
-    final w = math.min(room - 14, h * 0.74);
-    // The handle, left open in the middle for the clock.
-    final steel = Paint()..color = PlateColors.steel;
-    canvas
-      ..drawRect(Rect.fromLTRB(c.dx - gap / 2 - 16, c.dy - 6, c.dx - gap / 2, c.dy + 6), steel)
-      ..drawRect(Rect.fromLTRB(c.dx + gap / 2, c.dy - 6, c.dx + gap / 2 + 16, c.dy + 6), steel);
-    if (gap <= 0) canvas.drawRect(Rect.fromCenter(center: c, width: 32, height: 12), steel);
-    for (final side in const [1.0, -1.0]) {
-      final inner = c.dx + side * (gap / 2 + 12);
-      final x0 = side > 0 ? inner : inner - w;
-      final rect = Rect.fromLTWH(x0, c.dy - h / 2, w, h);
-      // A hex head from the side: cut corners, with the flat faces marked.
-      final cut = math.min(w, h) * 0.2;
+  void _dumbbell(Canvas canvas) {
+    final hh = 64 + 64 * size01, w = math.min(78.0, hh * 0.72), c = hh * 0.2;
+    final x0 = (gap > 0 ? gap / 2 + 4 : 14.0) + 10;
+    if (gap <= 0) Steel.drawRod(canvas, const Rect.fromLTWH(-14, -5, 28, 10));
+    for (final side in const [-1.0, 1.0]) {
+      Steel.drawRod(canvas, Rect.fromLTWH(side < 0 ? -x0 : x0 - 14, -6, 14, 12));
+      canvas
+        ..save()
+        ..translate(side < 0 ? -x0 - w : x0, -hh / 2);
+      // A hex head from the side: cut corners, light on top, shade below.
       final head = Path()
-        ..moveTo(rect.left + cut, rect.top)
-        ..lineTo(rect.right - cut, rect.top)
-        ..lineTo(rect.right, rect.top + cut)
-        ..lineTo(rect.right, rect.bottom - cut)
-        ..lineTo(rect.right - cut, rect.bottom)
-        ..lineTo(rect.left + cut, rect.bottom)
-        ..lineTo(rect.left, rect.bottom - cut)
-        ..lineTo(rect.left, rect.top + cut)
+        ..moveTo(c, 0)
+        ..lineTo(w - c, 0)
+        ..lineTo(w, c)
+        ..lineTo(w, hh - c)
+        ..lineTo(w - c, hh)
+        ..lineTo(c, hh)
+        ..lineTo(0, hh - c)
+        ..lineTo(0, c)
         ..close();
       canvas
         ..drawPath(head, Paint()..color = PlateColors.rubber)
-        ..drawPath(
-          head,
-          Paint()
-            ..color = PlateColors.rubberEdge
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5,
-        );
-      final face = Paint()
-        ..color = PlateColors.rubberEdge.withValues(alpha: 0.45)
-        ..strokeWidth = 1;
-      for (final y in [rect.top + h * 0.27, rect.bottom - h * 0.27]) {
-        canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), face);
-      }
+        ..save()
+        ..clipPath(head)
+        ..drawRect(Rect.fromLTWH(0, 0, w, hh * 0.27), Paint()..color = const Color.fromRGBO(255, 255, 255, 0.1))
+        ..drawRect(Rect.fromLTRB(0, hh * 0.73, w, hh), Paint()..color = const Color.fromRGBO(0, 0, 0, 0.3))
+        ..restore();
       if (number != null) {
         final tp = TextPainter(
           text: TextSpan(
@@ -449,13 +403,52 @@ class _BarPainter extends CustomPainter {
         )..layout();
         final k = math.min(1.0, (w - 6) / tp.width);
         canvas
-          ..save()
-          ..translate(rect.center.dx, rect.center.dy)
+          ..translate(w / 2, hh / 2)
           ..scale(k);
-        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
-        canvas.restore();
-        tp.dispose();
+        tp
+          ..paint(canvas, Offset(-tp.width / 2, -tp.height / 2))
+          ..dispose();
       }
+      canvas.restore();
+    }
+  }
+
+  /// A weight stack: the plates above the yellow pin are the ones you lift.
+  void _stack(Canvas canvas, double h) {
+    const n = 13, w = 58.0, up = 9.0;
+    final lb = unit == 'lb', each = weight > (lb ? 260 : 130) ? 15 : (weight > (lb ? 130 : 65) ? 10 : 5);
+    final lifted = (weight / (lb ? each * 2 : each)).round().clamp(1, n);
+    final ph = math.min(8.4, (h - 40) / n), x0 = gap > 0 ? gap / 2 + 22 : 24.0, top = 10 - n * ph / 2;
+    final rail = Paint()..color = PlateColors.rod.first, pin = Paint()..color = PlateColors.yellow;
+    for (final left in const [true, false]) {
+      final x = left ? -x0 - w : x0;
+      canvas
+        ..drawRect(Rect.fromLTWH(x + 11, top - 34, 3, n * ph + 40), rail)
+        ..drawRect(Rect.fromLTWH(x + w - 14, top - 34, 3, n * ph + 40), rail)
+        ..drawRect(Rect.fromLTWH(x + w / 2 - 1, top - 34, 2, 34 - up), Paint()..color = soft);
+      for (var i = 0; i < n; i++) {
+        final on = i < lifted, box = Rect.fromLTWH(x, top + i * ph - (on ? up : 0), w, ph - 1.4);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, const Radius.circular(1.6)),
+          Paint()..color = on ? PlateColors.stackOn : PlateColors.stackOff.withValues(alpha: 0.38),
+        );
+        if (on) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(Rect.fromLTWH(x, box.top, w, 1.6), const Radius.circular(0.8)),
+            Paint()..color = const Color.fromRGBO(255, 255, 255, 0.25),
+          );
+        }
+      }
+      final y = top + (lifted - 1) * ph - up + ph / 2 - 0.7;
+      canvas
+        ..drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(left ? x + w - 4 : x - 12, y - 1.6, 16, 3.2),
+            const Radius.circular(1.6),
+          ),
+          pin,
+        )
+        ..drawCircle(Offset(left ? x + w + 12 : x - 12, y), 3.8, pin);
     }
   }
 
