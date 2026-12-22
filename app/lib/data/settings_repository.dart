@@ -15,7 +15,6 @@ class AppSettings {
     this.themeMode = 'system',
     this.profile = const Profile(),
     this.targetsOn = false,
-    this.mealHidden = const {},
     this.aiScopes = const {},
     this.health = const {},
     this.lastBackupAt,
@@ -126,9 +125,6 @@ class AppSettings {
   /// The user chose to see daily targets (handbook 5.5: never by default).
   final bool targetsOn;
 
-  /// Nutrients the user hid from the Meal summary. Empty shows all.
-  final Set<String> mealHidden;
-
   /// Targets for today, or empty when the user has not turned them on.
   List<Target> get targets => targetsOn ? dailyTargets(profile) : const [];
 
@@ -186,7 +182,6 @@ class AppSettings {
         if (e.key.startsWith('profile.')) e.key.substring(8): e.value,
     }),
     targetsOn: m['targetsOn'] == 'true',
-    mealHidden: {...?m['mealHidden']?.split(',').where((x) => x.isNotEmpty)},
     aiScopes: {
       for (final k in aiScopeNames)
         if (m['ai.scope.$k'] == 'true') k,
@@ -269,7 +264,6 @@ class SettingsRepository {
     await set('updates.checkedAt', at.toUtc().toIso8601String());
     if (latestJson != null) await set('updates.latest', latestJson);
   });
-  Future<void> setMealHidden(Set<String> hidden) => set('mealHidden', hidden.isEmpty ? null : hidden.join(','));
 
   Future<void> setProfile(Profile p) => db.transaction(() async {
     for (final e in p.toMap().entries) {

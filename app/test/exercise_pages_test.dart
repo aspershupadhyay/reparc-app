@@ -168,7 +168,7 @@ void main() {
       expect(find.byType(ReadChart), findsNothing);
       expect(find.byType(FactRow), findsNothing, reason: 'No zeros for something not done');
       expect(find.textContaining('Your first time. Start with the empty bar'), findsOneWidget);
-      expect(find.textContaining('20 kg. Empty bar', findRichText: true), findsOneWidget);
+      expect(find.textContaining('20 kg. The empty bar.', findRichText: true), findsOneWidget);
       expect(find.text('Start a workout with this'), findsOneWidget);
       final def = lib.byCatalogId['bench-press']!.coached!;
       expect(find.text(def.steps.first), findsOneWidget);

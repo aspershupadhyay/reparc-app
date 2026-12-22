@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/core/failsafe.dart';
+import 'package:reparc/core/palette.dart';
+import 'package:reparc/core/theme.dart';
 
 void main() {
   testWidgets('a part that fails says so, and the rest of the page keeps working', (tester) async {
@@ -9,6 +11,7 @@ void main() {
     var taps = 0;
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildTheme(Palette.light),
         home: Scaffold(
           body: Column(
             children: [
