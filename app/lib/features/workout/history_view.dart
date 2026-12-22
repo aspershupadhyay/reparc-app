@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../activity/activity_format.dart';
 import '../../core/chalk.dart';
 import '../../core/dates.dart';
 import '../../core/format.dart';
@@ -23,6 +24,7 @@ class DoneItem {
     required this.route,
     this.minutes,
     this.kg,
+    this.metres,
     this.open = false,
   });
   final DateTime day, at;
@@ -31,6 +33,9 @@ class DoneItem {
 
   /// Load times reps, in kilograms. Null when no set has both.
   final double? kg;
+
+  /// How far a run, walk, or ride went.
+  final double? metres;
 
   /// Never finished by the person.
   final bool open;
@@ -43,6 +48,7 @@ class DoneWeek {
   final List<DoneItem> items;
 
   double get kg => items.fold(0, (a, i) => a + (i.kg ?? 0));
+  double get metres => items.fold(0, (a, i) => a + (i.metres ?? 0));
 }
 
 DateTime mondayOf(DateTime d) => addDays(d, 1 - d.weekday);
@@ -82,6 +88,7 @@ final doneWeeksProvider = Provider.autoDispose<List<DoneWeek>?>((ref) {
         name: a.name,
         route: '/workout/activity/${a.id}',
         minutes: _whole(a.movingSec == null ? null : Duration(seconds: a.movingSec!)),
+        metres: a.distanceM,
       ),
   ]);
 });
@@ -104,6 +111,12 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
     if (weeks == null) return const SizedBox(height: 200);
     if (weeks.isEmpty) return const _Empty();
     final today = ref.watch(todayProvider), unit = ref.watch(currentSettingsProvider.select((s) => s.loadUnit));
+    final far = ref.watch(currentSettingsProvider.select((s) => s.distanceUnit));
+    String distance(double m) {
+      final (n, u) = distanceParts(m, far);
+      return '$n $u';
+    }
+
     final now = mondayOf(today);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,6 +139,7 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
               [
                 '${w.items.length} workout${w.items.length == 1 ? '' : 's'}',
                 if (w.kg > 0) '${fmtNum(unit == 'lb' ? w.kg / 0.45359237 : w.kg, maxDecimals: 0)} $unit lifted',
+                if (w.metres >= 10) distance(w.metres),
               ].join(', '),
               style: t.bodySmall?.copyWith(color: p.inkSoft),
             ),
@@ -134,7 +148,11 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
             LineRow(
               when: d.day == today ? 'Today' : weekdayShort(d.day.weekday),
               title: d.name,
-              value: d.open ? 'Not finished' : (d.minutes == null ? null : '${d.minutes} min'),
+              value: d.open
+                  ? 'Not finished'
+                  : d.metres != null
+                  ? distance(d.metres!)
+                  : (d.minutes == null ? null : '${d.minutes} min'),
               last: j == w.items.length - 1,
               onTap: () => context.push(d.route),
             ),

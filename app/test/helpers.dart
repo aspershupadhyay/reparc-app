@@ -9,6 +9,10 @@ AppDatabase memoryDb() {
   return AppDatabase(NativeDatabase.memory());
 }
 
+/// Closes the database after a test. A failed test leaves its page open,
+/// which would keep the database busy and hold up the tests after it.
+Future<void> closeDb(AppDatabase db) => Future.any([db.close(), Future<void>.delayed(const Duration(seconds: 1))]);
+
 /// A controllable clock for tests.
 class FakeClock {
   FakeClock(this.now);

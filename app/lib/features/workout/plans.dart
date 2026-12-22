@@ -167,7 +167,7 @@ class PlanScreen extends ConsumerWidget {
       back: true,
       actions: [_PlanMenu(prog)],
       children: [
-        PageTitle(prog.name, sub: _aboutWithoutName(plan.about, prog.name) ?? 'Your own plan'),
+        PageTitle(prog.name, sub: plan.about ?? 'Your own plan'),
         if (!prog.followed) ...[
           const SizedBox(height: 20),
           FilledButton(
@@ -178,7 +178,7 @@ class PlanScreen extends ConsumerWidget {
         const SizedBox(height: 14),
         for (final (i, d) in plan.days.indexed)
           LineRow(
-            when: i < plan.weekdays.length ? weekdayShort((plan.weekdays[i] - 1) % 7 + 1) : 'Day ${i + 1}',
+            when: i < plan.weekdays.length ? weekdayShort((plan.weekdays[i] - 1) % 7 + 1) : '${i + 1}',
             title: d.name,
             sub: d.work.isEmpty ? 'No exercises yet' : '${_exercises(d.work.length)}, about ${d.minutes} min',
             value: prog.followed && i == prog.nextDay ? 'Next' : null,
@@ -306,15 +306,6 @@ class _PlanMenu extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// The plan's summary without the words its name already says, so the page
-/// does not read "Aesthetic · Beginner / Aesthetic · Beginner · Full gym".
-String? _aboutWithoutName(String? about, String name) {
-  if (about == null || about.isEmpty) return null;
-  if (!about.startsWith(name)) return about.split(' · ').join(', ');
-  final rest = about.substring(name.length).replaceFirst(RegExp(r'^\s*·\s*'), '').trim();
-  return rest.isEmpty ? null : rest.split(' · ').join(', ');
 }
 
 /// Weekday picker. Changes are kept here until the number of days matches
@@ -476,7 +467,7 @@ class _PlanBuilderScreenState extends ConsumerState<PlanBuilderScreen> {
         for (final (i, s) in GymSetup.values.indexed)
           PickRow(
             title: setupAnswer(s).title,
-            sub: setupAnswer(s).sub ?? s.hint,
+            sub: setupAnswer(s).sub,
             on: _setup == s,
             last: i == GymSetup.values.length - 1,
             onTap: () => setState(() => _setup = s),

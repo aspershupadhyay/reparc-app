@@ -79,12 +79,20 @@ class _AppPageState extends State<AppPage> {
     final inset = math.max(8.0, media.padding.top);
     final head = inset + 44;
     // A tab ends 42 px above the tab bar, a page 48 px above the edge.
-    final end = widget.back || widget.bottom != null
+    final end = widget.bottom != null
+        ? 28.0
+        : widget.back
         ? math.max(48.0, media.padding.bottom + 28)
         : media.padding.bottom + 42;
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: widget.bottom,
+      // Clear of the tab bar, which lies over the page.
+      bottomNavigationBar: widget.bottom == null
+          ? null
+          : Padding(
+              padding: EdgeInsets.fromLTRB(side, 10, side, math.max(20, media.padding.bottom + 12)),
+              child: widget.bottom,
+            ),
       body: Stack(
         children: [
           NotificationListener<ScrollNotification>(

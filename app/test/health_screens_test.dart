@@ -35,7 +35,7 @@ void main() {
       ..distance = {'2026-03-01': 6000, '2026-03-02': 3250};
     sensor = FakeStepSensor();
   });
-  tearDown(() => db.close());
+  tearDown(() => closeDb(db));
 
   Future<void> pumpApp(WidgetTester tester, String at) async {
     // Tall enough that every card is built without scrolling.

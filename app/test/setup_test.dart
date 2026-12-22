@@ -220,7 +220,7 @@ void main() {
       programs = ProgramRepository(db, () => _now);
       body = BodyRepository(db, () => _now);
     });
-    tearDown(() => db.close());
+    tearDown(() => closeDb(db));
     Future<void> save(SetupAnswers a) => saveSetup(a, programs: programs, settings: settings, body: body);
 
     test('keeps every answer', () async {

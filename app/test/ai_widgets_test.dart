@@ -28,7 +28,7 @@ void main() {
     db = memoryDb();
     clock = FakeClock(DateTime(2026, 3, 2, 18));
   });
-  tearDown(() => db.close());
+  tearDown(() => closeDb(db));
 
   Future<void> pump(WidgetTester tester, Widget child) async {
     tester.view.physicalSize = const Size(1170, 2532);

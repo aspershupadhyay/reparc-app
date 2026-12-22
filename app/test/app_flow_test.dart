@@ -23,6 +23,7 @@ import 'package:reparc/features/me/me_screen.dart';
 import 'package:reparc/features/workout/live_stage.dart';
 import 'package:reparc/features/workout/lock_alerts.dart';
 import 'package:reparc/features/workout/voice.dart';
+import 'package:reparc/domain/meal_plan.dart';
 import 'package:reparc/health/health_service.dart';
 
 import 'fake_guide.dart';
@@ -36,6 +37,7 @@ void main() {
   late FakeClock clock;
   // Asset loading is real I/O, which never settles under fake async.
   final library = ExerciseLibrary.parse(File('assets/exercises/library.json').readAsStringSync());
+  final foods = FoodLibrary.parse(File('assets/foods/foods.json').readAsStringSync());
   setUpAll(() => ClayMesh.use(ByteData.sublistView(File('assets/body/bodies.bin').readAsBytesSync())));
 
   setUp(() {
@@ -44,7 +46,7 @@ void main() {
     clock = FakeClock(DateTime(2026, 3, 2, 18));
   });
   // Close outside the fake-async test zone.
-  tearDown(() => db.close());
+  tearDown(() => closeDb(db));
 
   Future<void> pumpApp(WidgetTester tester, {String at = '/home', ProgramPlan? plan}) async {
     tester.view.physicalSize = const Size(1170, 2532);
@@ -65,6 +67,7 @@ void main() {
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(clock.call),
           libraryProvider.overrideWith((ref) async => library),
+          foodLibraryProvider.overrideWith((ref) async => foods),
           healthSourceProvider.overrideWithValue(FakeHealth()),
           voicePlayerProvider.overrideWithValue(FakeVoice()),
           lockAlertsProvider.overrideWithValue(FakeAlerts()),

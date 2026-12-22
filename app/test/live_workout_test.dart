@@ -38,7 +38,7 @@ void main() {
     clock = FakeClock(DateTime(2026, 3, 2, 18));
     repo = WorkoutRepository(db, clock.call);
   });
-  tearDown(() => db.close());
+  tearDown(() => closeDb(db));
 
   Future<String> exercise(String name, {String? equipment, String? catalogId}) => catalogId == null
       ? repo.createExercise(name: name, equipment: equipment)

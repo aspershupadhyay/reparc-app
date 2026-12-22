@@ -22,18 +22,16 @@ library;
 
 import 'dart:convert';
 
-enum RoadmapGoal {
-  aesthetic(
-    'Aesthetic',
-    'A lean, balanced look: wide shoulders, full chest and back, strong arms, and a narrow waist.',
-  ),
-  bodybuilding('Bodybuilding', 'Maximum muscle size across the whole body with high training volume.'),
-  strength('Strength', 'Lift heavier on the squat, bench press, deadlift, and overhead press.'),
-  calisthenics('Calisthenics', 'Master your body weight: push-ups to dips, rows to pull-ups, squats to pistols.'),
-  leanFit('Lean & fit', 'Lose fat and get fitter with full-body strength work and short cardio finishers.');
+import 'answers.dart';
 
-  const RoadmapGoal(this.label, this.summary);
-  final String label;
+enum RoadmapGoal {
+  aesthetic('A lean, balanced look: wide shoulders, full chest and back, strong arms, and a narrow waist.'),
+  bodybuilding('Maximum muscle size across the whole body with high training volume.'),
+  strength('Lift heavier on the squat, bench press, deadlift, and overhead press.'),
+  calisthenics('Master your body weight: push-ups to dips, rows to pull-ups, squats to pistols.'),
+  leanFit('Lose fat and get fitter with full-body strength work and short cardio finishers.');
+
+  const RoadmapGoal(this.summary);
   final String summary;
 
   /// Days a week the plan supports.
@@ -53,23 +51,25 @@ enum RoadmapGoal {
 }
 
 enum RoadmapLevel {
-  beginner('Beginner', 'New to training, or under 6 months of steady work.'),
-  intermediate('Intermediate', '6 months to 2 years. Simple plans no longer add weight each week.'),
-  advanced('Advanced', 'More than 2 years. Progress is slow and needs more planning.');
+  /// New to training, or under 6 months of steady work.
+  beginner,
 
-  const RoadmapLevel(this.label, this.hint);
-  final String label;
-  final String hint;
+  /// 6 months to 2 years. Simple plans no longer add weight each week.
+  intermediate,
+
+  /// More than 2 years. Progress is slow and needs more planning.
+  advanced,
 }
 
 enum GymSetup {
-  fullGym('Full gym', 'Barbells, racks, cables, machines, and dumbbells'),
-  dumbbells('Dumbbells and a bench', 'A pair of dumbbells, a bench, and a pull-up bar'),
-  home('Home, no weights', 'Body weight, a resistance band, and a pull-up bar or sturdy table');
+  /// Barbells, racks, cables, machines, and dumbbells.
+  fullGym,
 
-  const GymSetup(this.label, this.hint);
-  final String label;
-  final String hint;
+  /// A pair of dumbbells, a bench, and a pull-up bar.
+  dumbbells,
+
+  /// Body weight, a resistance band, and a pull-up bar or sturdy table.
+  home,
 }
 
 /// A part of the body to give extra work, and the movement that gives it.
@@ -328,11 +328,22 @@ class ProgramPlan {
   final bool showCooldown;
   final bool showNotes;
 
-  /// Default name for a built plan: "Strength · Beginner".
-  String get title => goal == null ? 'My plan' : [goal!.label, ?level?.label].join(' · ');
+  /// Default name for a built plan, in the words the person picked:
+  /// "Get stronger".
+  String get title => goal == null ? 'My plan' : goalAnswer(goal!).title;
 
-  /// "Strength · Beginner · Full gym", or null for a plan without a goal.
-  String? get about => goal == null ? null : [title, ?setup?.label].join(' · ');
+  /// Who the plan is for: "New to it, with a full gym". Null for a plan
+  /// without a goal.
+  String? get about {
+    if (goal == null) return null;
+    String low(String s) => s[0].toLowerCase() + s.substring(1);
+    return switch ((level, setup)) {
+      (final l?, final s?) => '${levelAnswer(l).title}, with ${low(setupAnswer(s).title)}',
+      (final l?, null) => levelAnswer(l).title,
+      (null, final s?) => setupAnswer(s).title,
+      _ => null,
+    };
+  }
 
   ProgramPlan copyWith({
     List<PlanDay>? days,
@@ -1071,7 +1082,7 @@ ProgramPlan buildProgram({
 }) {
   final n = weekdays?.length ?? days ?? goal.defaultDays(level);
   final areas = focus.take(maxFocus).toList();
-  if (!goal.dayOptions.contains(n)) throw ArgumentError.value(days, 'days', 'Not supported for ${goal.label}');
+  if (!goal.dayOptions.contains(n)) throw ArgumentError.value(days, 'days', 'Not supported for ${goal.name}');
   final names = _split(goal, n, level);
   final counts = <String, int>{};
   final out = <PlanDay>[];

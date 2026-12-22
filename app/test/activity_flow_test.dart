@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/activity/location_source.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
+import 'package:reparc/core/chalk.dart';
 import 'package:reparc/core/clock.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/providers.dart';
@@ -34,8 +35,7 @@ void main() {
     steps = FakeStepSensor();
     clock = FakeClock(DateTime(2026, 3, 2, 6, 30));
   });
-  // A failed test leaves its page open, which would keep the database busy.
-  tearDown(() => Future.any([db.close(), Future<void>.delayed(const Duration(seconds: 1))]));
+  tearDown(() => closeDb(db));
 
   Future<void> pumpApp(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1170, 4000);
@@ -68,7 +68,7 @@ void main() {
 
   testWidgets('record a run: live numbers, pause, finish, and history', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.bySemanticsLabel('Record a run with GPS'));
+    await tester.tap(find.widgetWithText(QuietButton, 'Run'));
     await tester.pumpAndSettle();
     expect(find.text('Morning run'), findsOneWidget, reason: 'The recording screen is open');
     expect(gps.on, isTrue);
@@ -120,14 +120,15 @@ void main() {
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     expect(find.text('Morning run'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'1\.00\skm')), findsOneWidget);
+    expect(find.text('1.00 km'), findsOneWidget, reason: 'How far, beside the name');
+    expect(find.text('1 workout, 1.00 km'), findsOneWidget);
     await unmount(tester);
   });
 
   testWidgets('a refused location permission starts nothing and says why', (tester) async {
     gps.access = LocationAccess.denied;
     await pumpApp(tester);
-    await tester.tap(find.bySemanticsLabel('Record a ride with GPS'));
+    await tester.tap(find.widgetWithText(QuietButton, 'Ride'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Rides need precise GPS'), findsOneWidget);
     expect(gps.starts, 0);
@@ -137,7 +138,7 @@ void main() {
   testWidgets('without GPS a run records with steps and saves an estimate', (tester) async {
     gps.access = LocationAccess.approximate;
     await pumpApp(tester);
-    await tester.tap(find.bySemanticsLabel('Record a run with GPS'));
+    await tester.tap(find.widgetWithText(QuietButton, 'Run'));
     await tester.pumpAndSettle();
     expect(find.text('No GPS'), findsOneWidget);
     expect(find.textContaining('approximate location only'), findsOneWidget);
@@ -172,7 +173,7 @@ void main() {
     gps.access = LocationAccess.denied;
     steps.allow = false;
     await pumpApp(tester);
-    await tester.tap(find.bySemanticsLabel('Record a walk with GPS'));
+    await tester.tap(find.widgetWithText(QuietButton, 'Walk'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Record with steps'));
     await tester.pumpAndSettle();
