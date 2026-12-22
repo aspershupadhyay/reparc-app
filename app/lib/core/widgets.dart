@@ -10,6 +10,7 @@ import 'motion.dart';
 import 'palette.dart';
 import 'theme.dart';
 import 'tokens.dart';
+import 'under_sheet.dart';
 
 /// Rounded surface card.
 class AppCard extends StatelessWidget {
@@ -590,47 +591,26 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
 
   final bool still;
 
-  @override
-  DelegatedTransitionBuilder? get delegatedTransition => still ? null : _stepBack;
+  void _drive(Route<dynamic>? below) {
+    if (below == _below) return;
+    if (_below case final b?) UnderSheet.of(b).value = null;
+    _below = below;
+    if (below != null) UnderSheet.of(below).value = animation;
+  }
 
-  static Widget? _stepBack(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondary,
-    bool allowSnapshotting,
-    Widget? child,
-  ) => _StepBack(animation: secondary, child: child ?? const SizedBox.shrink());
-}
-
-/// The page under a sheet: a little smaller, with round corners.
-class _StepBack extends StatelessWidget {
-  const _StepBack({required this.animation, required this.child});
-  final Animation<double> animation;
-  final Widget child;
+  Route<dynamic>? _below;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: animation.isDismissed ? Colors.transparent : Colors.black,
-    child: AnimatedBuilder(
-      animation: animation,
-      child: RepaintBoundary(child: child),
-      builder: (_, child) {
-        final v = Motion.glide.transform(animation.value.clamp(0.0, 1.0));
-        return Transform.translate(
-          offset: Offset(0, 10 * v),
-          child: Transform.scale(
-            scale: 1 - 0.06 * v,
-            alignment: Alignment.topCenter,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(28 * v),
-              clipBehavior: v == 0 ? Clip.none : Clip.antiAlias,
-              child: child,
-            ),
-          ),
-        );
-      },
-    ),
-  );
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    if (!still) _drive(previousRoute);
+  }
+
+  @override
+  void dispose() {
+    _drive(null);
+    super.dispose();
+  }
 }
 
 /// Applies the variable-font weight in a widget tree.

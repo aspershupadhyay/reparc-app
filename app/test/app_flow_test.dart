@@ -1,51 +1,73 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
 import 'package:reparc/core/chalk.dart';
 import 'package:reparc/core/clock.dart';
+import 'package:reparc/core/dial.dart';
 import 'package:reparc/core/format.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/models.dart';
+import 'package:reparc/data/program_repository.dart';
 import 'package:reparc/data/providers.dart';
 import 'package:reparc/data/settings_repository.dart';
+import 'package:reparc/domain/roadmap.dart';
+import 'package:reparc/features/exercises/body3d/clay_model.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/features/me/ai_connections_screen.dart';
 import 'package:reparc/features/me/me_screen.dart';
-import 'package:reparc/features/workout/live_session_screen.dart';
-import 'package:reparc/features/workout/session_detail_screen.dart';
+import 'package:reparc/features/workout/live_stage.dart';
+import 'package:reparc/features/workout/lock_alerts.dart';
+import 'package:reparc/features/workout/voice.dart';
+import 'package:reparc/health/health_service.dart';
 
+import 'fake_guide.dart';
+import 'fake_health.dart';
 import 'helpers.dart';
 
+/// The app as a whole: from tab to tab, and from a tap to the record. The
+/// screens have their own tests.
 void main() {
   late AppDatabase db;
   late FakeClock clock;
   // Asset loading is real I/O, which never settles under fake async.
   final library = ExerciseLibrary.parse(File('assets/exercises/library.json').readAsStringSync());
+  setUpAll(() => ClayMesh.use(ByteData.sublistView(File('assets/body/bodies.bin').readAsBytesSync())));
 
   setUp(() {
     db = memoryDb();
+    // A Monday evening.
     clock = FakeClock(DateTime(2026, 3, 2, 18));
   });
   // Close outside the fake-async test zone.
   tearDown(() => db.close());
 
-  Future<void> pumpApp(WidgetTester tester, {String at = '/home', bool onboarded = true}) async {
+  Future<void> pumpApp(WidgetTester tester, {String at = '/home', ProgramPlan? plan}) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    if (onboarded) await tester.runAsync(() => SettingsRepository(db).setOnboarded());
-
+    // Reduced motion keeps the photo loops still, so the test can settle.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.runAsync(() async {
+      final s = SettingsRepository(db);
+      await s.setOnboarded();
+      await s.setIntroSeen();
+      if (plan != null) await ProgramRepository(db, clock.call).adopt(plan);
+    });
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(clock.call),
           libraryProvider.overrideWith((ref) async => library),
+          healthSourceProvider.overrideWithValue(FakeHealth()),
+          voicePlayerProvider.overrideWithValue(FakeVoice()),
+          lockAlertsProvider.overrideWithValue(FakeAlerts()),
         ],
         child: ReparcApp(router: buildRouter(initialLocation: at)),
       ),
@@ -53,316 +75,114 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('five labelled tabs in the accepted order, each reachable', (tester) async {
+  Future<void> tab(WidgetTester tester, String name, int n) async {
+    await tester.tap(find.bySemanticsLabel('$name, tab $n of 5'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('five labelled tabs in the accepted order, each honest on day one', (tester) async {
     await pumpApp(tester);
-    final labels = ['Home', 'Workout', 'Meal', 'Analytics', 'Me'];
-    for (final (i, l) in labels.indexed) {
+    for (final (i, l) in ['Home', 'Workout', 'Meal', 'Analytics', 'Me'].indexed) {
       expect(find.bySemanticsLabel('$l, tab ${i + 1} of 5'), findsOneWidget);
     }
-    await tester.tap(find.bySemanticsLabel('Workout, tab 2 of 5'));
-    await tester.pumpAndSettle();
-    expect(find.text('FREE WORKOUT'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Meal, tab 3 of 5'));
-    await tester.pumpAndSettle();
+    expect(find.text('No plan yet'), findsOneWidget);
+    expect(find.text('Nothing logged yet'), findsOneWidget);
+    await tab(tester, 'Workout', 2);
+    expect(find.text('No plan yet'), findsOneWidget);
+    await tab(tester, 'Meal', 3);
     expect(find.text('Your plate is empty'), findsOneWidget);
     expect(find.text(missingText), findsNothing, reason: 'An empty day is not rows of dashes');
-    await tester.tap(find.bySemanticsLabel('Analytics, tab 4 of 5'));
-    await tester.pumpAndSettle();
+    await tab(tester, 'Analytics', 4);
     expect(find.text('Not enough to say yet'), findsOneWidget, reason: 'No verdict without data');
-    expect(find.text('Check in'), findsOneWidget);
     await tester.tap(find.text('Training'));
     await tester.pumpAndSettle();
-    expect(find.text('No workouts yet'), findsOneWidget, reason: 'No zeros before the first workout');
-    expect(find.text('Hard sets a week'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Me, tab 5 of 5'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('AI connections'),
-      300,
-      scrollable: _scrollableIn(find.byType(MeScreen)),
-    );
-    expect(
-      find.descendant(of: find.widgetWithText(LineRow, 'AI connections'), matching: find.text('Off')),
-      findsOneWidget,
-    );
+    expect(find.text('Nothing to show yet'), findsOneWidget, reason: 'No zeros before the first workout');
+    expect(find.text('Sets a week, by muscle'), findsNothing);
+    await tab(tester, 'Me', 5);
+    expect(find.text('Not set'), findsWidgets, reason: 'Missing is not zero');
     await unmount(tester);
   });
 
-  testWidgets('a new user lands in setup, answers, and gets a plan, targets, and a first workout', (tester) async {
-    await pumpApp(tester, onboarded: false);
-    expect(find.text('Build my plan'), findsOneWidget, reason: 'Setup, not an empty dashboard');
-    await tester.tap(find.text('Build my plan'));
-    await tester.pumpAndSettle();
-    Future<void> pick(String text) async {
-      await tester.tap(find.text(text));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
+  testWidgets('a plan day from Home, set by set, to the record, the week, and the analysis', (tester) async {
+    final plan = ProgramPlan(
+      goal: null,
+      level: null,
+      setup: GymSetup.fullGym,
+      weekdays: const [1, 4],
+      progression: '',
+      deload: '',
+      days: [
+        for (final n in ['A', 'B'])
+          PlanDay(
+            name: 'Day $n',
+            focus: '',
+            items: const [
+              PlanItem(
+                kind: ItemKind.main,
+                exerciseId: 'back-squat',
+                name: 'Back squat',
+                sets: 2,
+                repsLow: 5,
+                repsHigh: 8,
+                restSec: 90,
+              ),
+            ],
+          ),
+      ],
+    );
+    await pumpApp(tester, plan: plan);
+    expect(find.text('Day A'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('0 of 2')), findsWidgets, reason: 'The week bar is empty');
+    await tab(tester, 'Workout', 2);
+    // No weight is invented for a first time.
+    expect(find.textContaining('empty bar'), findsOneWidget);
+
+    Future<void> wait([int ms = 1200]) async {
+      for (var t = 0; t < ms; t += 200) {
+        clock.advance(const Duration(milliseconds: 200));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
     }
 
-    await pick('Strength');
-    await pick('Beginner');
-    expect(find.text('Suggested for you'), findsOneWidget);
-    await pick('3 days');
-    expect(find.text('About you'), findsOneWidget);
-    await tester.tap(find.text('Male'));
-    await tester.enterText(find.widgetWithText(TextField, 'Age'), '30');
-    await tester.enterText(find.widgetWithText(TextField, 'Height'), '178');
-    await tester.enterText(find.widgetWithText(TextField, 'Weight'), '80');
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    await pick('Build muscle');
-    await pick('Eat everything');
-    await pick('Moderate');
-    expect(find.text('Bring in your steps'), findsOneWidget);
-    await tester.tap(find.text('Finish'));
-    await tester.pumpAndSettle();
-    expect(find.text('Your plan is ready'), findsOneWidget);
-    expect(find.text('FIRST WORKOUT'), findsOneWidget);
-    expect(find.text('Each day'), findsOneWidget, reason: 'Targets from the answers');
-    final programs = await tester.runAsync(() => db.select(db.programs).get());
-    expect(programs!.single.goal, 'strength');
-    expect(programs.single.level, 'beginner');
-    final weights = await tester.runAsync(() => db.select(db.bodyWeights).get());
-    expect(weights!.single.value, 80);
-    await tester.tap(find.text('Go to Home'));
-    await tester.pumpAndSettle();
-    expect(find.text('NEXT IN YOUR PLAN'), findsOneWidget);
-    await unmount(tester);
-  });
+    Future<void> dial(Finder f, String value) async {
+      await tester.tap(f);
+      await wait(400);
+      await tester.enterText(find.byType(TextField), value);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await wait(600);
+    }
 
-  testWidgets('the first-run setup can be skipped and does not come back', (tester) async {
-    await pumpApp(tester, onboarded: false);
-    await tester.tap(find.text('Skip, I will set it up later'));
-    await tester.pumpAndSettle();
-    expect(find.text('Build my plan'), findsNothing);
-    expect(find.text('Good evening'), findsOneWidget);
-    expect(await tester.runAsync(() => db.select(db.programs).get()), isEmpty);
-    await unmount(tester);
-  });
-
-  testWidgets('log a workout set from start to saved history', (tester) async {
-    await pumpApp(tester, at: '/workout');
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Start workout'));
-    await tester.pumpAndSettle();
-    expect(find.text('Add an exercise to start'), findsOneWidget);
-    expect(await db.select(db.workoutSessions).get(), hasLength(1));
-
-    // Create an exercise without leaving the workout.
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Add exercise'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Create your own'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Squat');
-    await tester.tap(find.widgetWithText(FilledButton, 'Save exercise'));
-    await tester.pumpAndSettle();
-    expect(find.text('Squat'), findsWidgets, reason: 'On its card and as the next step');
-
-    // A new exercise starts with three empty sets: weight and reps each.
-    final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(6));
-    await tester.enterText(fields.at(0), '100');
-    await tester.enterText(fields.at(1), '5');
-    await tester.pumpAndSettle();
-
-    final sets = await (db.select(db.setEntries)..orderBy([(s) => OrderingTerm.asc(s.position)])).get();
-    expect(sets, hasLength(3));
-    final set = sets.first;
-    expect(set.load, 100);
-    expect(set.loadUnit, 'kg');
-    expect(set.reps, 5);
-    expect(set.completed, isFalse);
-
-    await tester.tap(find.bySemanticsLabel('Set 1 complete'));
-    await tester.pumpAndSettle();
-    expect((await db.select(db.setEntries).get()).where((s) => s.completed), hasLength(1));
-    expect(find.bySemanticsLabel(RegExp('^Rest left')), findsOneWidget, reason: 'The ring clock times the rest');
-
-    // Leaving the screen keeps the session live.
-    await tester.tap(find.byTooltip('Leave screen. The workout keeps running.'));
-    await tester.pumpAndSettle();
-    expect(find.text('TRAINING NOW'), findsWidgets);
-    await tester.tap(find.widgetWithText(FilledButton, 'Continue workout'));
-    await tester.pumpAndSettle();
-
-    // The sets scroll under the pinned clock panel.
-    await tester.scrollUntilVisible(
-      find.widgetWithText(TextButton, 'Finish workout'),
-      300,
-      scrollable: find
-          .descendant(
-            of: find.descendant(of: find.byType(LiveSessionScreen), matching: find.byType(CustomScrollView)),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(find.widgetWithText(TextButton, 'Finish workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Finish and save'));
-    await tester.pumpAndSettle();
-
+    await tester.tap(find.text('Start workout'));
+    await wait();
+    expect(find.byType(LiveStage), findsWidgets);
+    await dial(find.byType(StepDial).first, '60');
+    await dial(find.byType(StepDial).last, '8');
+    for (final n in [1, 2]) {
+      await tester.tap(find.text('Start set $n').last);
+      await wait(20000);
+      await tester.tap(find.text('Set done').last);
+      await wait();
+    }
+    await wait(3000);
     final session = (await db.select(db.workoutSessions).get()).single;
-    expect(session.status, SessionStatus.finished);
-    expect(find.byType(SessionDetailScreen), findsOneWidget);
-    expect(find.text('Finished'), findsOneWidget);
-    await unmount(tester);
-  });
-
-  testWidgets('a set that becomes done keeps a weight typed on screen', (tester) async {
-    await pumpApp(tester, at: '/workout');
-    await tester.tap(find.widgetWithText(FilledButton, 'Start workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Add exercise'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Create your own'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Squat');
-    await tester.tap(find.widgetWithText(FilledButton, 'Save exercise'));
+    expect(session.status, SessionStatus.finished, reason: 'The last set ends the workout');
+    final sets = await db.select(db.setEntries).get();
+    expect(sets.where((s) => s.completed && s.load == 60 && s.reps == 8), hasLength(2));
+    await tester.tap(find.text('Back to Home'));
+    await wait(2000);
     await tester.pumpAndSettle();
 
-    // A value on screen that did not reach the database, as when text
-    // comes in without a key press (launch review, 2026-10-10).
-    final load = tester.widget<TextField>(find.byType(TextField).at(0)).controller!;
-    load.text = '30';
-    var first = (await (db.select(db.setEntries)..orderBy([(s) => OrderingTerm.asc(s.position)])).get()).first;
-    expect(first.load, isNull);
-
-    // Another change to the set rebuilds the row; the text stays.
-    await (db.update(db.setEntries)..where((s) => s.id.equals(first.id))).write(
-      const SetEntriesCompanion(note: Value('felt easy')),
-    );
+    await tab(tester, 'Home', 1);
+    expect(find.bySemanticsLabel(RegExp('1 of 2')), findsWidgets, reason: 'One plate on the week bar');
+    await tab(tester, 'Workout', 2);
+    await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    expect(load.text, '30');
-
-    // The set ends (as the guide's set time running out does).
-    await (db.update(db.setEntries)..where((s) => s.id.equals(first.id))).write(
-      const SetEntriesCompanion(completed: Value(true)),
-    );
+    expect(find.textContaining('Day A'), findsWidgets);
+    await tab(tester, 'Analytics', 4);
+    await tester.tap(find.text('Training'));
     await tester.pumpAndSettle();
-    first = (await (db.select(db.setEntries)..where((s) => s.id.equals(first.id))).getSingle());
-    expect(first.load, 30);
-    expect(first.loadUnit, 'kg');
-    expect(first.reps, isNull, reason: 'Nothing is invented for an empty field');
-    await unmount(tester);
-  });
-
-  testWidgets('one tap on an empty set saves the weight and reps shown as hints', (tester) async {
-    await pumpApp(tester, at: '/workout');
-    await tester.tap(find.widgetWithText(FilledButton, 'Start workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Add exercise'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Create your own'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Squat');
-    await tester.tap(find.widgetWithText(FilledButton, 'Save exercise'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), '100');
-    await tester.enterText(find.byType(TextField).at(1), '5');
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Set 1 complete'));
-    await tester.pumpAndSettle();
-    // The guide fills set 2 from set 1; empty it, so its fields show
-    // only the hints (100 and 5 from set 1).
-    var sets = await (db.select(db.setEntries)..orderBy([(s) => OrderingTerm.asc(s.position)])).get();
-    await (db.update(db.setEntries)..where((s) => s.id.equals(sets[1].id))).write(
-      const SetEntriesCompanion(load: Value(null), loadUnit: Value(null), reps: Value(null)),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Set 2 complete'));
-    await tester.pumpAndSettle();
-    sets = await (db.select(db.setEntries)..orderBy([(s) => OrderingTerm.asc(s.position)])).get();
-    expect((sets[1].completed, sets[1].load, sets[1].loadUnit, sets[1].reps), (true, 100.0, 'kg', 5));
-    await unmount(tester);
-  });
-
-  testWidgets('browse the library, open a library exercise, and log it', (tester) async {
-    // Reduced motion keeps the photo loop still so the test can settle.
-    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await pumpApp(tester, at: '/workout');
-
-    await tester.tap(find.text('Exercises'));
-    await tester.pumpAndSettle();
-    expect(find.text('Body parts'), findsOneWidget);
-
-    // Arms opens a card for each of its muscles; a card opens its moves,
-    // with picks to start.
-    final arms = find.bySemanticsLabel(RegExp('^Arms. Biceps, Triceps, Forearms'));
-    await tester.ensureVisible(arms);
-    await tester.pumpAndSettle();
-    await tester.tap(arms);
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('^Biceps. ')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Triceps. ')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Forearms. ')), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel(RegExp('^Biceps. ')));
-    await tester.pumpAndSettle();
-    expect(find.text('Start here'), findsOneWidget);
-    expect(find.textContaining('Barbell curl'), findsWidgets);
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp('^Triceps. ')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Triceps pushdown'), findsWidgets);
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
-
-    final search = find.textContaining('Search ${library.moves.length} exercises');
-    await tester.ensureVisible(search);
-    await tester.pumpAndSettle();
-    await tester.tap(search);
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField), 'air bike');
-    await tester.pumpAndSettle();
-    expect(find.text('1 exercise'), findsOneWidget);
-    await tester.tap(find.text('Air bike'));
-    await tester.pumpAndSettle();
-    expect(find.text('End'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('How to do it'), 300, scrollable: find.byType(Scrollable).last);
-    expect(find.text('How to do it'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Start workout with this'));
-    await tester.pumpAndSettle();
-    final ex = (await db.select(db.exercises).get()).single;
-    expect(ex.catalogId, 'lib:Air_Bike');
-    // Library names are shown and saved in sentence case (D-032).
-    expect(ex.name, 'Air bike');
-    await unmount(tester);
-  });
-
-  testWidgets('guide link in a live workout opens the guide above it', (tester) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await pumpApp(tester, at: '/workout');
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Start workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Add exercise'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'back squat');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Back squat'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Set 1 complete'), findsOneWidget);
-    // First time on this move: setup help, marked as not yet checked.
-    await tester.tap(find.text('First time? Set up'));
-    await tester.pumpAndSettle();
-    expect(find.text('Not yet checked by a coach.'), findsOneWidget);
-    expect(find.text('Machine taken? Swap'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('How to do Back squat'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('king of leg strength'), findsOneWidget);
-    // The move is already in the workout, so the guide offers no add button.
-    expect(find.text('Add to workout'), findsNothing);
-
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, 'Start workout'), findsOneWidget, reason: 'Back on the live workout');
+    expect(find.text('Sets a week, by muscle'), findsOneWidget);
+    expect(find.textContaining('is up'), findsNothing, reason: 'One workout is not a trend');
     await unmount(tester);
   });
 

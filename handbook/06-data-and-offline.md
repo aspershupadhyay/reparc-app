@@ -2,7 +2,7 @@
 title: Data model and offline use
 status: proposed
 owner: engineering
-updated: 2026-10-05
+updated: 2026-12-22
 ---
 
 # Section 7: Data model and offline use
@@ -25,7 +25,8 @@ Use stable IDs for:
 - Set entries.
 - Meal plans and meal slots.
 - Meals and food entries.
-- Health imports.
+- The daily check-in, and how hard a workout felt.
+- Writes to a health store. Values that the app reads from a health store are not records and are not saved (Section 9).
 - Consent choices.
 - Sync state and deletion markers.
 
@@ -71,6 +72,10 @@ Do not downgrade a database unless a tested recovery path exists.
 | 3 | AI proposals and the health write-back ledger. | `app/test/migration_test.dart` |
 | 4 | Fibre, sugar, sodium; roadmaps (`programs`); body weight. | `app/test/migration_test.dart` |
 | 5 | Old plans (`workout_templates`) are copied into `programs` with the same IDs (handbook 4.12). Sessions get `program_id`. The old tables stay, unused, for one release. No column changes. | `app/test/migration_test.dart` upgrades a v4 file and checks every plan, item, target, and session link |
+| 6 | A plan's target time gets its own column (`targetSec`), apart from the measured time (handbook 4.13). | `app/test/migration_test.dart` |
+| 7 | GPS activities and their points (`activities`, `activity_points`, handbook 4.14). | `app/test/migration_test.dart` |
+| 8 | Activities without GPS: `uses_gps`, `steps`, `distance_source` (handbook 4.14). | `app/test/migration_test.dart` |
+| 9 | How hard a workout or an activity felt (`effort`), and the daily check-in (`check_ins`: energy, sleep, soreness, mood, unwell; handbook 6.4). | `app/test/migration_test.dart` |
 
 ## 7.6 Backup, export, and delete
 
