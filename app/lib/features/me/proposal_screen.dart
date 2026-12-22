@@ -7,8 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../ai/ai_controller.dart';
+import '../../core/chalk.dart';
 import '../../core/dates.dart';
-import '../../core/palette.dart';
 import '../../core/tokens.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -23,137 +23,89 @@ class ProposalScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(proposalProvider(id));
-    return Scaffold(
-      appBar: AppBar(title: const Text('Review plan')),
-      body: AsyncBody<AiProposal?>(
-        value: value,
-        builder: (p) => p == null
-            ? const Padding(
-                padding: EdgeInsets.all(Space.l),
-                child: EmptyState(icon: LucideIcons.fileX, title: 'This proposal no longer exists'),
-              )
-            : _Body(p),
+    return AppPage(
+      title: 'Review plan',
+      back: true,
+      children: value.when(
+        loading: () => const [SizedBox(height: 240)],
+        error: (_, _) => [
+          EmptyState(
+            title: 'This plan could not be loaded',
+            body: 'Nothing was changed.',
+            action: FilledButton(
+              onPressed: () => ref.invalidate(proposalProvider(id)),
+              child: const Text('Try again'),
+            ),
+          ),
+        ],
+        data: (p) => p == null ? const [EmptyState(title: 'This proposal no longer exists')] : _review(context, ref, p),
       ),
     );
   }
-}
 
-class _Body extends ConsumerWidget {
-  const _Body(this.p);
-  final AiProposal p;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pal = context.pal;
+  List<Widget> _review(BuildContext context, WidgetRef ref, AiProposal p) {
     final t = Theme.of(context).textTheme;
     final payload = jsonDecode(p.payload) as Map<String, dynamic>;
     final repo = ref.read(proposalRepoProvider);
     final isPlan = p.kind == ProposalKind.workoutPlan;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
-      children: [
-        AppCard(
-          color: pal.brandSoft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(LucideIcons.inbox, color: pal.brand),
-                  const SizedBox(width: Space.s),
-                  Expanded(
-                    child: Text(
-                      '${isPlan ? 'Workout plan' : 'Meal plan'} from ${p.client}',
-                      style: t.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Space.s),
-              Text(p.summary, style: t.bodyMedium),
-              const SizedBox(height: Space.s),
-              Text(
-                'Sent ${DateFormat.MMMd().add_jm().format(p.createdAt.toLocal())} · ${p.via == 'wifi' ? 'over Wi-Fi' : 'online'}',
-                style: t.bodySmall?.copyWith(color: pal.inkSoft),
-              ),
-            ],
-          ),
+    return [
+      PageTitle(
+        '${isPlan ? 'Workout plan' : 'Meal plan'} from ${p.client}',
+        sub:
+            'Sent ${DateFormat.MMMd().add_jm().format(p.createdAt.toLocal())} '
+            '${p.via == 'wifi' ? 'over Wi-Fi' : 'online'}',
+      ),
+      const SizedBox(height: Space.l),
+      Text(p.summary, style: t.bodyLarge),
+      const SizedBox(height: Space.m),
+      Text(
+        isPlan
+            ? 'Approving adds these as new plans in Workout. Your existing plans and history do not change.'
+            : 'Approving adds these as planned meals, marked as AI estimates. Check the values; AI can be wrong. '
+                  'Nothing counts as eaten until you mark it.',
+        style: t.bodySmall,
+      ),
+      if (isPlan)
+        for (final plan in (payload['plans'] as List).cast<Map<String, dynamic>>()) ...[
+          SectionTitle(plan['name'] as String, sub: plan['note'] as String?),
+          for (final (i, e) in (plan['exercises'] as List).cast<Map<String, dynamic>>().indexed)
+            LineRow(
+              title: e['name'] as String,
+              sub: e['note'] as String?,
+              value: _target(e),
+              last: i == (plan['exercises'] as List).length - 1,
+            ),
+        ]
+      else
+        ..._meals((payload['meals'] as List).cast<Map<String, dynamic>>()),
+      const SizedBox(height: Space.xxl),
+      if (p.status == ProposalStatus.pending) ...[
+        FilledButton(
+          onPressed: () async {
+            final ok = await guardedWrite(
+              context,
+              () => repo.approve(p.id),
+              success: isPlan ? 'Plan saved in Workout → Plan. Tap Follow to use it.' : 'Meals added to your plan.',
+            );
+            if (ok != null && context.mounted) context.pop();
+          },
+          child: const Text('Approve'),
         ),
         const SizedBox(height: Space.s),
-        StatusLine(
-          icon: LucideIcons.info,
-          text: isPlan
-              ? 'Approving adds these as new plans in Workout. Your existing plans and history do not change.'
-              : 'Approving adds these as planned meals, marked as AI estimates. Check the values; AI can be wrong. '
-                    'Nothing counts as eaten until you mark it.',
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(minTarget, 56)),
+          onPressed: () async {
+            await guardedWrite(context, () => repo.decline(p.id), success: 'Declined. Nothing was saved.');
+            if (context.mounted) context.pop();
+          },
+          child: const Text('Decline'),
         ),
-        if (isPlan)
-          for (final plan in (payload['plans'] as List).cast<Map<String, dynamic>>()) ...[
-            SectionHeader(plan['name'] as String, top: Space.l),
-            AppCard(
-              padding: const EdgeInsets.symmetric(vertical: Space.xs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (plan['note'] != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, 0),
-                      child: Text(plan['note'] as String, style: t.bodySmall?.copyWith(color: pal.inkSoft)),
-                    ),
-                  for (final e in (plan['exercises'] as List).cast<Map<String, dynamic>>())
-                    ListTile(
-                      leading: Icon(e['library_id'] != null ? LucideIcons.bookOpen : LucideIcons.dumbbell, size: 20),
-                      title: Text(e['name'] as String),
-                      subtitle: e['note'] == null ? null : Text(e['note'] as String),
-                      trailing: Text(_target(e), style: t.titleSmall),
-                    ),
-                ],
-              ),
-            ),
-          ]
-        else
-          ..._meals(context, (payload['meals'] as List).cast<Map<String, dynamic>>()),
-        const SizedBox(height: Space.xl),
-        if (p.status == ProposalStatus.pending)
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    await guardedWrite(context, () => repo.decline(p.id), success: 'Declined. Nothing was saved.');
-                    if (context.mounted) context.pop();
-                  },
-                  icon: const Icon(LucideIcons.x, size: 18),
-                  label: const Text('Decline'),
-                ),
-              ),
-              const SizedBox(width: Space.s),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () async {
-                    final ok = await guardedWrite(
-                      context,
-                      () => repo.approve(p.id),
-                      success: isPlan
-                          ? 'Plan saved in Workout → Plan. Tap Follow to use it.'
-                          : 'Meals added to your plan.',
-                    );
-                    if (ok != null && context.mounted) context.pop();
-                  },
-                  icon: const Icon(LucideIcons.check, size: 18),
-                  label: const Text('Approve'),
-                ),
-              ),
-            ],
-          )
-        else
-          StatusLine(
-            icon: p.status == ProposalStatus.approved ? LucideIcons.circleCheck : LucideIcons.circleX,
-            text: p.status == ProposalStatus.approved ? 'You approved this.' : 'You declined this.',
-          ),
-      ],
-    );
+      ] else
+        StatusLine(
+          icon: p.status == ProposalStatus.approved ? LucideIcons.circleCheck : LucideIcons.circleX,
+          text: p.status == ProposalStatus.approved ? 'You approved this.' : 'You declined this.',
+        ),
+    ];
   }
 
   static String _target(Map<String, dynamic> e) {
@@ -164,8 +116,7 @@ class _Body extends ConsumerWidget {
     return '';
   }
 
-  static List<Widget> _meals(BuildContext context, List<Map<String, dynamic>> meals) {
-    final t = Theme.of(context).textTheme;
+  static List<Widget> _meals(List<Map<String, dynamic>> meals) {
     final byDay = <String, List<Map<String, dynamic>>>{};
     for (final m in meals) {
       (byDay[m['date'] as String] ??= []).add(m);
@@ -173,31 +124,20 @@ class _Body extends ConsumerWidget {
     String amount(Object? v, String unit) => v == null ? '' : '${(v as num).round()} $unit';
     return [
       for (final day in byDay.keys.toList()..sort()) ...[
-        SectionHeader(DateFormat.MMMEd().format(parseDayKey(day)), top: Space.l),
-        AppCard(
-          padding: const EdgeInsets.symmetric(vertical: Space.xs),
-          child: Column(
-            children: [
-              for (final m in byDay[day]!)
-                ListTile(
-                  title: Text(m['name'] as String),
-                  subtitle: Text(
-                    [
-                      _slot(m['slot'] as String),
-                      if (m['amount'] != null) '${m['amount']} ${m['unit'] ?? 'serving'}',
-                      amount(m['protein_g'], 'g protein'),
-                      amount(m['carbs_g'], 'g carbs'),
-                      amount(m['fat_g'], 'g fat'),
-                    ].where((s) => s.isNotEmpty).join(' · '),
-                  ),
-                  trailing: Text(
-                    m['energy_kcal'] == null ? '–' : amount(m['energy_kcal'], 'kcal'),
-                    style: t.titleSmall,
-                  ),
-                ),
-            ],
+        SectionTitle(DateFormat.MMMEd().format(parseDayKey(day))),
+        for (final (i, m) in byDay[day]!.indexed)
+          LineRow(
+            title: m['name'] as String,
+            sub: [
+              _slot(m['slot'] as String),
+              if (m['amount'] != null) '${m['amount']} ${m['unit'] ?? 'serving'}',
+              amount(m['protein_g'], 'g protein'),
+              amount(m['carbs_g'], 'g carbs'),
+              amount(m['fat_g'], 'g fat'),
+            ].where((s) => s.isNotEmpty).join(' · '),
+            value: m['energy_kcal'] == null ? '–' : amount(m['energy_kcal'], 'kcal'),
+            last: i == byDay[day]!.length - 1,
           ),
-        ),
       ],
     ];
   }

@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/chalk.dart';
 import '../../core/clock.dart';
 import '../../core/dates.dart';
 import '../../core/format.dart';
@@ -87,165 +88,99 @@ class _AiFileScreenState extends ConsumerState<AiFileScreen> {
         'Write one day of meals for me in this exact JSON format, and nothing else. Use values per 100 g from '
         'a food database and name the source. Leave out values you do not know.\n\n'
         '${const JsonEncoder.withIndent(' ').convert(importFormats['mealPlan'])}';
-    Widget scope(String key, IconData icon, String title, String body) => SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      secondary: Icon(icon, color: p.brand),
-      title: Text(title),
-      subtitle: Text(body),
+    final tall = OutlinedButton.styleFrom(minimumSize: const Size(minTarget, 56));
+    Text soft(String s) => Text(s, style: t.bodyLarge?.copyWith(color: p.inkSoft));
+    Widget scope(String key, String title, String body, {bool last = false}) => SwitchRow(
+      title: title,
+      sub: body,
       value: _scopes.contains(key),
       onChanged: (v) => setState(() => v ? _scopes.add(key) : _scopes.remove(key)),
+      last: last,
     );
-    return Scaffold(
-      appBar: AppBar(title: const Text('Share a file or import a plan')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
-        children: [
-          AppCard(
-            color: p.brandSoft,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(LucideIcons.shieldCheck, color: p.brand),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: Text(
-                    'No live connection. RepArc never sends your records to an AI by itself. You choose what to '
-                    'share, make a file, and give it to the AI app you trust. Your data stays yours, for free.',
-                    style: t.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
+    return AppPage(
+      title: 'Share a file or import a plan',
+      back: true,
+      children: [
+        const PageTitle(
+          'Share a file or import a plan',
+          sub: 'No live connection. RepArc sends nothing by itself.',
+        ),
+        const SectionTitle('1. Choose what to share', top: Space.xl),
+        scope('workout', 'Workouts', 'Sessions, sets, exercises, and your roadmap'),
+        scope('meal', 'Meals', 'Foods, amounts, and nutrients'),
+        scope('body', 'Body and goals', 'Profile, targets, weight, and daily check-ins'),
+        scope(
+          'activity',
+          'Runs, walks, and rides',
+          'GPS routes: where you went. Off unless you turn it on',
+          last: true,
+        ),
+        const SectionTitle('2. Make the file', bottom: 6),
+        soft('The AI app and its provider will receive what is in the file. Check their privacy terms.'),
+        const SizedBox(height: Space.l),
+        FilledButton(
+          onPressed: _busy || _scopes.isEmpty ? null : _export,
+          child: Text(_busy ? 'Preparing' : 'Export for AI'),
+        ),
+        const SectionTitle('3. Give it to an AI app', bottom: 6),
+        soft('Attach the export file to a chat in any AI app and ask your question.'),
+        const SizedBox(height: Space.l),
+        Text('With MCP (Claude Desktop, and other MCP apps)', style: t.titleMedium),
+        const SizedBox(height: Space.xs),
+        Text(
+          'Build the RepArc MCP server once on your computer: in the project\'s app folder, run\n'
+          'dart compile exe tool/mcp/server.dart -o reparc-mcp\n'
+          'Then add it to your AI app\'s MCP settings with the path to your export file:',
+          style: t.bodySmall,
+        ),
+        const SizedBox(height: Space.m),
+        SelectableText(
+          config,
+          style: t.bodySmall?.copyWith(fontFamily: 'monospace', color: p.ink),
+        ),
+        const SizedBox(height: Space.l),
+        OutlinedButton(
+          style: tall,
+          onPressed: () => _copy(config, 'Settings'),
+          child: const Text('Copy settings'),
+        ),
+        const SectionTitle('Ask AI for a plan', bottom: 6),
+        soft(
+          'Copy a prompt that tells the AI the exact format RepArc can import. Paste the answer back with '
+          'Import a plan.',
+        ),
+        LineRow(title: 'Plan prompt', value: 'Copy', onTap: () => _copy(roadmapPrompt, 'Plan prompt')),
+        LineRow(
+          title: 'Meal plan prompt',
+          value: 'Copy',
+          last: true,
+          onTap: () => _copy(mealPrompt, 'Meal plan prompt'),
+        ),
+        const SizedBox(height: Space.l),
+        OutlinedButton(
+          style: tall,
+          onPressed: () => showAppSheet<void>(context, (_) => const _ImportSheet()),
+          child: const Text('Import a plan'),
+        ),
+        const SectionTitle(
+          'What an AI can read',
+          sub:
+              'The tools only read. An AI cannot change a record, and its plans are saved only after you see a '
+              'preview and approve it. Remove access by deleting the file.',
+        ),
+        for (final (i, tool) in reparcTools.indexed)
+          LineRow(
+            title: _sentence(tool.name.replaceAll('_', ' ')),
+            // The first sentence. The rest is written for the AI.
+            sub: tool.description.split('. ').first,
+            last: i == reparcTools.length - 1,
           ),
-          const SectionHeader('1. Choose what to share'),
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: Space.l),
-            child: Column(
-              children: [
-                scope('workout', LucideIcons.dumbbell, 'Workouts', 'Sessions, sets, exercises, and your roadmap'),
-                scope('meal', LucideIcons.utensils, 'Meals', 'Foods, amounts, and nutrients'),
-                scope('body', LucideIcons.personStanding, 'Body and goals', 'Profile, targets, and weight'),
-                scope(
-                  'activity',
-                  LucideIcons.route,
-                  'Runs, walks, and rides',
-                  'GPS routes: where you went. Off unless you turn it on',
-                ),
-              ],
-            ),
-          ),
-          const SectionHeader('2. Make the file'),
-          FilledButton.icon(
-            onPressed: _busy || _scopes.isEmpty ? null : _export,
-            icon: const Icon(LucideIcons.share, size: 20),
-            label: Text(_busy ? 'Preparing' : 'Export for AI'),
-          ),
-          const SizedBox(height: Space.s),
-          Text(
-            'The AI app and its provider will receive what is in the file. Check their privacy terms.',
-            style: t.bodySmall,
-          ),
-          const SectionHeader('3. Connect an AI app'),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('With MCP (Claude Desktop, and other MCP apps)', style: t.titleSmall),
-                const SizedBox(height: Space.xs),
-                Text(
-                  'Build the RepArc MCP server once on your computer: in the project\'s app folder, run\n'
-                  'dart compile exe tool/mcp/server.dart -o reparc-mcp\n'
-                  'Then add it to your AI app\'s MCP settings with the path to your export file:',
-                  style: t.bodySmall,
-                ),
-                const SizedBox(height: Space.s),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(Space.m),
-                  decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.small),
-                  child: SelectableText(config, style: t.bodySmall?.copyWith(fontFamily: 'monospace')),
-                ),
-                TextButton.icon(
-                  onPressed: () => _copy(config, 'Settings'),
-                  icon: const Icon(LucideIcons.copy, size: 18),
-                  label: const Text('Copy settings'),
-                ),
-                const Divider(),
-                Text('Without MCP', style: t.titleSmall),
-                const SizedBox(height: Space.xs),
-                Text(
-                  'Attach the export file to a chat in any AI app and ask your question.',
-                  style: t.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          const SectionHeader('Ask AI for a plan'),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Copy a prompt that tells the AI the exact format RepArc can import. Paste the answer back with '
-                  'Import a plan.',
-                  style: t.bodySmall,
-                ),
-                Wrap(
-                  spacing: Space.s,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => _copy(roadmapPrompt, 'Plan prompt'),
-                      icon: const Icon(LucideIcons.copy, size: 18),
-                      label: const Text('Plan prompt'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _copy(mealPrompt, 'Meal plan prompt'),
-                      icon: const Icon(LucideIcons.copy, size: 18),
-                      label: const Text('Meal plan prompt'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.m),
-          OutlinedButton.icon(
-            onPressed: () => showAppSheet<void>(context, (_) => const _ImportSheet()),
-            icon: const Icon(LucideIcons.download, size: 20),
-            label: const Text('Import a plan'),
-          ),
-          const SectionHeader('What an AI can read'),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (final (i, tool) in reparcTools.indexed) ...[
-                  if (i > 0) const Divider(indent: Space.l),
-                  ListTile(
-                    dense: true,
-                    title: Text(tool.name, style: t.labelMedium),
-                    subtitle: Text(tool.description, maxLines: 3, overflow: TextOverflow.ellipsis),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.m),
-          for (final line in const [
-            'You choose Workouts, Meals, and Body data separately.',
-            'The tools only read. An AI cannot change a record.',
-            'Plans from an AI are saved only after you see a preview and approve it.',
-            'Remove access by deleting the file from the AI app or your computer.',
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.s),
-              child: StatusLine(icon: LucideIcons.check, text: line),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
+
+String _sentence(String s) => s[0].toUpperCase() + s.substring(1);
 
 /// Paste a plan, check it, preview it, then approve.
 class _ImportSheet extends ConsumerStatefulWidget {
@@ -363,70 +298,61 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
     final p = context.pal;
     final t = Theme.of(context).textTheme;
     final plan = _plan;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl),
+
+    Widget part(String title, List<String> lines) => Padding(
+      padding: const EdgeInsets.only(top: Space.m),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Import a plan', style: t.titleLarge),
-          Text('Paste the JSON an AI wrote. Nothing is saved until you approve.', style: t.bodySmall),
-          const SizedBox(height: Space.m),
-          TextField(
-            controller: _text,
-            minLines: 4,
-            maxLines: 10,
-            decoration: const InputDecoration(labelText: 'Plan JSON', alignLabelWithHint: true),
-            onChanged: (_) => setState(() => _plan = null),
-          ),
-          const SizedBox(height: Space.s),
-          OutlinedButton(onPressed: _check, child: const Text('Check')),
-          for (final pr in _problems)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.s),
-              child: StatusLine(icon: LucideIcons.circleAlert, text: pr, color: p.error),
-            ),
-          if (plan != null) ...[
-            const SectionHeader('Preview'),
-            if (plan['kind'] == 'reparc-roadmap')
-              for (final d in roadmapFromProposal(plan).days)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.s),
-                  child: AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(d.name, style: t.titleSmall),
-                        for (final it in d.items)
-                          Text('${it.kind.label}: ${it.name}  ${it.target}', style: t.bodySmall),
-                      ],
-                    ),
-                  ),
-                )
-            else
-              for (final m in (plan['meals']! as List).cast<Map<Object?, Object?>>())
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.s),
-                  child: AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${m['slot']}: ${m['name'] ?? ''}', style: t.titleSmall),
-                        for (final f in (m['foods']! as List).cast<Map<Object?, Object?>>())
-                          Text('${f['name']} · ${fmtNum(f['grams'] as num?)} g', style: t.bodySmall),
-                      ],
-                    ),
-                  ),
-                ),
-            const SizedBox(height: Space.s),
-            FilledButton(
-              onPressed: _saving ? null : _approve,
-              child: Text(
-                plan['kind'] == 'reparc-roadmap' ? 'Approve and save this plan' : 'Approve and add as planned',
-              ),
-            ),
-          ],
+          Text(title, style: t.titleMedium),
+          for (final l in lines) Text(l, style: t.bodySmall),
         ],
       ),
+    );
+
+    return SheetBody(
+      title: 'Import a plan',
+      children: [
+        Text('Paste the JSON an AI wrote. Nothing is saved until you approve.', style: t.bodySmall),
+        const SizedBox(height: Space.m),
+        TextField(
+          controller: _text,
+          minLines: 4,
+          maxLines: 10,
+          decoration: const InputDecoration(labelText: 'Plan JSON', alignLabelWithHint: true),
+          onChanged: (_) => setState(() => _plan = null),
+        ),
+        const SizedBox(height: Space.m),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(minTarget, 56)),
+          onPressed: _check,
+          child: const Text('Check'),
+        ),
+        for (final pr in _problems)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.s),
+            child: StatusLine(icon: LucideIcons.circleAlert, text: pr, color: p.error),
+          ),
+        if (plan != null) ...[
+          const SectionTitle('Preview', top: Space.xl),
+          if (plan['kind'] == 'reparc-roadmap')
+            for (final d in roadmapFromProposal(plan).days)
+              part(d.name, [for (final it in d.items) '${it.kind.label}: ${it.name}  ${it.target}'])
+          else
+            for (final m in (plan['meals']! as List).cast<Map<Object?, Object?>>())
+              part('${m['slot']}: ${m['name'] ?? ''}', [
+                for (final f in (m['foods']! as List).cast<Map<Object?, Object?>>())
+                  '${f['name']} · ${fmtNum(f['grams'] as num?)} g',
+              ]),
+          const SizedBox(height: Space.l),
+          FilledButton(
+            onPressed: _saving ? null : _approve,
+            child: Text(
+              plan['kind'] == 'reparc-roadmap' ? 'Approve and save this plan' : 'Approve and add as planned',
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

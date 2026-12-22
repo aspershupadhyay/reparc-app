@@ -5,8 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/chalk.dart';
 import '../../core/clock.dart';
 import '../../core/dates.dart';
 import '../../core/palette.dart';
@@ -35,6 +35,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   bool _busy = false;
   String? _status;
 
+  /// The page can be gone by the time a file is saved or read.
+  void _say(String status) {
+    if (mounted) setState(() => _status = status);
+  }
+
   Future<String?> _passphrase({required bool create}) => showDialog<String>(
     context: context,
     builder: (_) => _PassphraseDialog(create: create),
@@ -49,20 +54,20 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       final json = await ref.read(dataControlsProvider).exportJson(appVersion: '${info.version}+${info.buildNumber}');
       final bytes = await BackupCrypto.seal(json, pass);
       final day = dayKey(ref.read(clockProvider)());
-      setState(() => _status = 'Choose where to save it…');
+      _say('Choose where to save it…');
       final saved = await FilePicker.saveFile(
         dialogTitle: 'Save RepArc backup',
         fileName: 'reparc-$day.${BackupCrypto.extension}',
         bytes: bytes,
       );
       if (saved == null) {
-        setState(() => _status = 'Not saved. You closed the save screen.');
+        _say('Not saved. You closed the save screen.');
         return;
       }
       await ref.read(settingsRepoProvider).setLastBackupAt(ref.read(clockProvider)());
-      setState(() => _status = 'Backup saved.');
+      _say('Backup saved.');
     } catch (_) {
-      setState(() => _status = 'The backup failed. Your records are not changed. Try again.');
+      _say('The backup failed. Your records are not changed. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -88,11 +93,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     try {
       final json = await BackupCrypto.open(bytes, pass);
       final n = await ref.read(dataControlsProvider).importJson(json);
-      setState(() => _status = 'Restored $n records. Switch on health and AI access again if you use them.');
+      _say('Restored $n records. Switch on health and AI access again if you use them.');
     } on BackupException catch (e) {
-      setState(() => _status = e.message);
+      _say(e.message);
     } catch (_) {
-      setState(() => _status = 'This backup could not be restored. Nothing on this phone was changed.');
+      _say('This backup could not be restored. Nothing on this phone was changed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -104,91 +109,61 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final t = Theme.of(context).textTheme;
     final last = ref.watch(currentSettingsProvider).lastBackupAt;
     final ios = Platform.isIOS;
+    Widget text(String s) => Text(s, style: t.bodyLarge?.copyWith(color: p.inkSoft));
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Backup and restore')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    IconBadge(
-                      ios ? LucideIcons.cloud : LucideIcons.hardDrive,
-                      color: p.toneSoft,
-                      glyph: p.tone2,
-                      size: 44,
-                    ),
-                    const SizedBox(width: Space.m),
-                    Expanded(child: Text(ios ? 'iCloud Backup' : 'Google backup', style: t.titleMedium)),
-                  ],
-                ),
-                const SizedBox(height: Space.m),
-                Text(
-                  ios
-                      ? 'When iCloud Backup is on for this iPhone, it includes RepArc\'s records. Restore the iPhone from '
-                            'iCloud, and RepArc comes back with them. Check it in Settings → your name → iCloud → iCloud Backup.'
-                      : 'When Google backup is on for this phone, Android saves RepArc\'s records to your Google Drive with '
-                            'your other app data, encrypted with your screen lock. Install RepArc on a new phone signed in to '
-                            'the same Google account and restore during setup. Check it in Settings → Google → Backup.',
-                  style: t.bodyMedium,
-                ),
-                const SizedBox(height: Space.s),
-                StatusLine(
-                  icon: LucideIcons.info,
-                  text: 'This copy moves only between phones of the same kind. To move from iPhone to Android or back, use a backup file.',
-                ),
-              ],
-            ),
-          ),
-          const SectionHeader('Encrypted backup file'),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Saves all your records in one file, encrypted with a passphrase you choose. Save it to '
-                  '${ios ? 'iCloud Drive' : 'Google Drive'} or anywhere else, and restore it on any iPhone or Android phone.',
-                  style: t.bodyMedium,
-                ),
-                const SizedBox(height: Space.s),
-                Text(
-                  last == null
-                      ? 'No backup file made yet.'
-                      : 'Last backup file: ${DateFormat.yMMMd().add_jm().format(last.toLocal())}',
-                  style: t.bodySmall?.copyWith(color: p.inkSoft),
-                ),
-                const SizedBox(height: Space.m),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _backup,
-                  icon: const Icon(LucideIcons.cloudUpload, size: 18),
-                  label: const Text('Back up now'),
-                ),
-                const SizedBox(height: Space.s),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _restore,
-                  icon: const Icon(LucideIcons.cloudDownload, size: 18),
-                  label: const Text('Restore from a file'),
-                ),
-                if (_busy) ...[const SizedBox(height: Space.m), const LinearProgressIndicator()],
-                if (_status != null) ...[
-                  const SizedBox(height: Space.m),
-                  Semantics(liveRegion: true, child: Text(_status!, style: t.bodyMedium)),
-                ],
-                const SizedBox(height: Space.m),
-                StatusLine(
-                  icon: LucideIcons.keyRound,
-                  text: 'Only your passphrase opens the file: not Apple, Google, or RepArc. If you forget it, the file cannot be opened.',
-                  color: p.warning,
-                ),
-              ],
-            ),
-          ),
+    return AppPage(
+      title: 'Back up and restore',
+      back: true,
+      children: [
+        const PageTitle('Back up and restore'),
+        const SectionTitle('Encrypted backup file', top: Space.xl),
+        text(
+          'All your records in one file, locked with a passphrase you choose. Save it to '
+          '${ios ? 'iCloud Drive' : 'Google Drive'} or anywhere else, and restore it on any iPhone or Android phone.',
+        ),
+        const SizedBox(height: Space.l),
+        FilledButton(onPressed: _busy ? null : _backup, child: const Text('Back up now')),
+        const SizedBox(height: Space.s),
+        OutlinedButton(
+          onPressed: _busy ? null : _restore,
+          style: OutlinedButton.styleFrom(minimumSize: const Size(minTarget, 56)),
+          child: const Text('Restore from a file'),
+        ),
+        if (_busy) ...[
+          const SizedBox(height: Space.l),
+          const ClipRRect(borderRadius: Radii.small, child: LinearProgressIndicator(minHeight: 6)),
         ],
-      ),
+        if (_status != null) ...[
+          const SizedBox(height: Space.m),
+          Semantics(liveRegion: true, child: Text(_status!, style: t.titleSmall)),
+        ],
+        const SizedBox(height: Space.m),
+        Text(
+          last == null
+              ? 'No backup file made yet.'
+              : 'Last backup file: ${DateFormat.yMMMd().add_jm().format(last.toLocal())}',
+          style: t.bodySmall,
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          'Only your passphrase opens the file: not Apple, Google, or RepArc. If you forget it, the file cannot be opened.',
+          style: t.bodySmall?.copyWith(color: p.warning),
+        ),
+        SectionTitle(ios ? 'iCloud Backup' : 'Google backup'),
+        text(
+          ios
+              ? 'When iCloud Backup is on for this iPhone, it includes RepArc\'s records. Restore the iPhone from '
+                    'iCloud, and RepArc comes back with them. Check it in Settings → your name → iCloud → iCloud Backup.'
+              : 'When Google backup is on for this phone, Android saves RepArc\'s records to your Google Drive with '
+                    'your other app data, encrypted with your screen lock. Install RepArc on a new phone signed in to '
+                    'the same Google account and restore during setup. Check it in Settings → Google → Backup.',
+        ),
+        const SizedBox(height: Space.m),
+        Text(
+          'This copy moves only between phones of the same kind. To move from iPhone to Android or back, use a backup file.',
+          style: t.bodySmall,
+        ),
+      ],
     );
   }
 }

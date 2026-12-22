@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
+import 'package:reparc/core/chalk.dart';
 import 'package:reparc/core/clock.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/providers.dart';
@@ -16,6 +17,10 @@ import 'package:reparc/health/live_steps.dart';
 
 import 'fake_health.dart';
 import 'helpers.dart';
+
+/// A row by its name and the value beside it.
+Finder _row(String title, String value) =>
+    find.descendant(of: find.widgetWithText(LineRow, title), matching: find.text(value));
 
 void main() {
   late AppDatabase db;
@@ -66,10 +71,14 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('Home shows today\'s steps and distance from the health store', (tester) async {
+  testWidgets('Home shows today\'s steps and the week\'s average, and Health shows the distance', (tester) async {
     await pumpApp(tester, '/home');
     expect(find.textContaining('4,321', findRichText: true), findsOneWidget);
-    expect(find.textContaining('today · 3.25 km', findRichText: true), findsOneWidget);
+    expect(find.text('6,161 a day this week'), findsOneWidget, reason: '(8000 + 4321) / 2 days with data');
+    await unmount(tester);
+    await pumpApp(tester, '/me/health');
+    expect(_row('Steps today', '4,321'), findsOneWidget);
+    expect(_row('Distance today', '3.25 km'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -77,13 +86,13 @@ void main() {
     await pumpApp(tester, '/me/health');
     await tester.tap(find.text('Live steps'));
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Live steps')).value, isTrue);
-    expect(find.text('Steps: 4321 '), findsOneWidget);
+    expect(tester.widget<SwitchRow>(find.widgetWithText(SwitchRow, 'Live steps')).value, isTrue);
+    expect(_row('Steps today', '4,321'), findsOneWidget);
     sensor.controller
       ..add(900)
       ..add(912);
     await tester.pumpAndSettle();
-    expect(find.text('Steps: 4333 '), findsOneWidget);
+    expect(_row('Steps today', '4,333'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -104,7 +113,7 @@ void main() {
       HealthFeature.writeMeals,
     ]);
     expect(find.textContaining('Connected 7 of 8 types'), findsOneWidget);
-    bool on(String label) => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, label)).value;
+    bool on(String label) => tester.widget<SwitchRow>(find.widgetWithText(SwitchRow, label)).value;
     expect(on('Active energy'), isTrue);
     expect(on('Body weight'), isFalse, reason: 'left unticked in the system sheet');
     expect(on('Workouts'), isTrue);
@@ -119,7 +128,7 @@ void main() {
     await pumpApp(tester, '/me/health');
     await tester.tap(find.text('Live steps'));
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Live steps')).value, isFalse);
+    expect(tester.widget<SwitchRow>(find.widgetWithText(SwitchRow, 'Live steps')).value, isFalse);
     expect(find.textContaining('Physical activity permission'), findsOneWidget);
     expect(sensor.listens, 0);
     await unmount(tester);
@@ -130,10 +139,13 @@ void main() {
     await tester.tap(find.textContaining('4,321', findRichText: true));
     await tester.pumpAndSettle();
     expect(find.text('Steps'), findsWidgets);
-    expect(find.text('Allow all'), findsNothing, reason: 'Not Me → Health apps');
-    expect(find.text('Day by day'), findsOneWidget);
+    expect(find.text('Allow all'), findsNothing, reason: 'Not Me → Health');
+    expect(find.text('Every day'), findsOneWidget);
+    expect(_row('Today', '4,321 steps'), findsOneWidget);
+    expect(_row('Yesterday', '8,000 steps'), findsOneWidget);
+    expect(find.text('Not logged'), findsNWidgets(28), reason: 'A day without data is a gap, never a zero');
     expect(find.bySemanticsLabel(RegExp('6,161 steps')), findsWidgets, reason: 'The average of the 2 days with data');
-    expect(find.textContaining('2 of 30 days'), findsOneWidget);
+    expect(find.textContaining('2 of 30 with data'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -155,9 +167,9 @@ void main() {
     await tester.ensureVisible(find.text('Body'));
     await tester.tap(find.text('Body'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('6,161 a day')), findsWidgets, reason: '(8000 + 4321) / 2 days with data');
-    expect(find.textContaining('2 of 90 days with data'), findsOneWidget);
-    expect(find.text('9.25 km'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('6,161 steps')), findsWidgets, reason: '(8000 + 4321) / 2 days with data');
+    expect(find.textContaining('Average day, 2 of 90 days with data'), findsOneWidget);
+    expect(_row('Distance', '9.25 km'), findsOneWidget);
     await unmount(tester);
   });
 

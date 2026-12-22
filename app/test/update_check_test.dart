@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
+import 'package:reparc/core/chalk.dart';
 import 'package:reparc/core/clock.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/providers.dart';
@@ -243,12 +244,12 @@ void main() {
     // I/O, so give it a real moment.
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pumpAndSettle();
-    expect(find.text('Update available'), findsOneWidget);
-    expect(find.text('Version 0.4.0 is ready to install.'), findsOneWidget);
+    expect(find.text('Version 0.4.0 is out'), findsOneWidget);
+    expect(find.text('See what changed'), findsOneWidget);
 
-    await tester.tap(find.text('Update available'));
+    await tester.tap(find.text('Version 0.4.0 is out'));
     await tester.pumpAndSettle();
-    expect(find.text('App updates'), findsOneWidget);
+    expect(find.widgetWithText(PageTitle, 'App updates'), findsOneWidget);
     expect(find.text('Version 0.4.0 is ready'), findsOneWidget);
     expect(find.text('0.3.2'), findsOneWidget);
     expect(find.text('Download and install'), findsOneWidget, reason: 'Tests run as Android');
@@ -262,10 +263,10 @@ void main() {
     // Hiding the notice on Home lasts until the next version.
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Hide until the next version'));
+    await tester.tap(find.byTooltip('Hide'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pumpAndSettle();
-    expect(find.text('Update available'), findsNothing);
+    expect(find.text('Version 0.4.0 is out'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

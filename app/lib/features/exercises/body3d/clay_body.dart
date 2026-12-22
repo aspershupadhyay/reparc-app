@@ -197,7 +197,9 @@ class _ClayBodyState extends State<ClayBody> with SingleTickerProviderStateMixin
             duration: motionOf(context, const Duration(milliseconds: 500)),
             child: CustomPaint(
               size: Size.infinite,
-              isComplex: true,
+              // Flutter allows the hint only with a painter, which comes once
+              // the mesh is read.
+              isComplex: painter != null,
               painter: painter == null ? null : _BodyPainter(painter, _s, dark ? Clay.dark : Clay.light),
             ),
           ),
