@@ -40,7 +40,8 @@ def refine(pos, nrm, quads, seg, split):
         p = _phong(np.mean([pos[i] for i in q], axis=0), [pos[i] for i in q], [nrm[i] for i in q])
         segs = [seg[i] for i in q]
         pos.append(p)
-        seg.append(max(set(segs), key=segs.count))
+        # Sorted, so a tie always goes the same way and each build is the same.
+        seg.append(max(sorted(set(segs)), key=segs.count))
         return len(pos) - 1
 
     refined = [all(seg[i] in split for i in q) or sum(seg[i] in split for i in q) >= 3 for q in quads]

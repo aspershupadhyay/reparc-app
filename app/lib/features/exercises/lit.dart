@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'library/library.dart';
+import 'muscle_map.dart';
 import 'rig/anatomy.dart';
 
 /// How bright each muscle is on the body for these exercises: 1 for the
@@ -20,18 +21,5 @@ Map<Muscle, double> litFor(Iterable<String?> catalogIds, ExerciseLibrary? lib) {
   return out;
 }
 
-const _back = {
-  Muscle.lats,
-  Muscle.upperBack,
-  Muscle.traps,
-  Muscle.lowerBack,
-  Muscle.rearDelts,
-  Muscle.triceps,
-  Muscle.glutes,
-  Muscle.hamstrings,
-  Muscle.calves,
-  Muscle.abductors,
-};
-
 /// The turn that shows [m]: from behind for a muscle on the back.
-double yawFor(Muscle? m) => m != null && _back.contains(m) ? math.pi - 0.5 : -0.5;
+double yawFor(Muscle? m) => m != null && m.onBack ? math.pi - 0.5 : -0.5;

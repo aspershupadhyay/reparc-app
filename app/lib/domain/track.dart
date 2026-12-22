@@ -117,9 +117,6 @@ class TrackStats {
 
   /// Seconds per kilometre over moving time, or null.
   double? get paceSecPerKm => distance < 10 ? null : moving.inMilliseconds / 1000 / (distance / 1000);
-
-  /// Metres per second over moving time, or null.
-  double? get avgSpeed => moving.inSeconds == 0 ? null : distance / (moving.inMilliseconds / 1000);
 }
 
 /// Whether [p] is good enough to use after [last], the last point used.

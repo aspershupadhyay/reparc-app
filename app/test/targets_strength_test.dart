@@ -103,18 +103,6 @@ void main() {
       expect(roundDownToStep(137, 5), 135);
     });
 
-    test('first test weight scales by level and sex', () {
-      expect(firstTestWeight(lift: TestLift.squat, level: Experience.beginner, bodyWeight: 80, female: false), 40);
-      expect(
-        firstTestWeight(lift: TestLift.bench, level: Experience.intermediate, bodyWeight: 60, female: true),
-        closeTo(27, 1e-9), // 60 × 0.75 × 0.6
-      );
-      expect(adjustAfterTest(0), 0.95);
-      expect(adjustAfterTest(2), 1.0);
-      expect(adjustAfterTest(5), 1.05);
-      expect(adjustAfterTest(8), 1.10);
-    });
-
     test('double progression', () {
       final up = nextSessionSuggestion(
         [const DoneSet(60, 12), const DoneSet(60, 12)],

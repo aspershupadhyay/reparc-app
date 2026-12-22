@@ -3,7 +3,7 @@ fibre directions for the three.js Motion Lab (see README.md).
 
     python3 -I tool/motion/export.py <makehuman>/makehuman/data /tmp/body.json
 
-Same mesh as app/assets/body/body.bin (tool/body/build.py): MakeHuman's
+Same mesh as app/assets/body/bodies.bin (tool/body/bodies.py): MakeHuman's
 CC0 base mesh, shaped and posed the same way, with the same muscle regions.
 MakeHuman's 163 bones are merged into 51: the trunk, limbs, a two-part
 forearm (so it can twist), and three bones for each finger.

@@ -118,7 +118,6 @@ class ActiveMinutes {
 /// WHO 2020 for adults: 150 to 300 moderate minutes a week, or half that
 /// vigorous, or a mix; and muscle-strengthening work on 2 or more days.
 const weeklyMinutesLow = 150.0;
-const weeklyMinutesHigh = 300.0;
 const weeklyStrengthDays = 2;
 
 /// Under 18 the WHO asks for an average of 60 minutes a day.

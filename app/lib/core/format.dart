@@ -65,7 +65,6 @@ String fmtDate(DateTime d) => DateFormat('EEEE d MMMM').format(d);
 String fmtDayShort(DateTime d) => DateFormat('EEE d MMM').format(d);
 String fmtDayMonth(DateTime d) => DateFormat('d MMM').format(d);
 String fmtTime(DateTime d) => DateFormat.jm().format(d);
-String fmtDateTime(DateTime d) => DateFormat('d MMM y, HH:mm').format(d);
 
 /// Parses a decimal from user text. Returns null for empty text.
 ///

@@ -5,7 +5,7 @@ https://github.com/makehumancommunity/makehuman (makehuman/data).
 These assets were released as CC0 1.0 Universal in September 2020 by
 Data Collection AB, Joel Palmius, and Jonas Hauquier (original targets
 (C) 2014 Manuel Bastioni). Reparc shapes, poses, refines, and labels the
-mesh with app/tool/body/build.py. No attribution is required; this
+mesh with app/tool/body/bodies.py. No attribution is required; this
 notice is kept as a courtesy.
 
 # Creative Commons CC0 1.0 Universal

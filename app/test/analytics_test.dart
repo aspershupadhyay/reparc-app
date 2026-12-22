@@ -116,7 +116,6 @@ void main() {
       status: MealStatus.planned,
     );
     final s = await a.load(DateTime(2026, 3, 1), DateTime(2026, 3, 7));
-    expect(s.mealDays, {'2026-03-02'});
     expect(s.nutrition.energyKcal.value, 260);
     expect(s.nutritionByDay.keys, ['2026-03-02']);
   });
@@ -144,37 +143,7 @@ void main() {
     // 100 × 5 + 225 × 0.45359237 × 5 = 500 + 510.2914...
     expect(v.kg, closeTo(500 + 225 * 0.45359237 * 5, 1e-9));
     expect(v.inUnit('lb'), closeTo(v.kg / 0.45359237, 1e-9));
-    expect(countSetsBy(sets, (r) => r.exercise.name), {'Squat': 3});
     expect(perWeek(6, 14), 3);
-  });
-
-  test('best estimates use sets of 1 to 10 reps and keep units apart', () async {
-    final bench = await w.createExercise(name: 'Bench');
-    await workout(bench, [(100, 'kg', 5), (80, 'kg', 12)]);
-    clock.advance(const Duration(days: 2));
-    await workout(bench, [(102.5, 'kg', 3), (200, 'lb', 5)]);
-    final sets = await w.completedSets();
-    final best = {for (final r in bestEstimates(sets)) r.source.set.loadUnit: r};
-    // 100 × 5 → 114.58; 102.5 × 3 → 112.14. The 12-rep set is not used.
-    expect(best['kg']!.source.set.load, 100);
-    expect(best['kg']!.rule, bestEstimateRule);
-    expect(best['lb']!.source.set.load, 200);
-    final trend = estimateTrend(sets, exerciseId: bench, unit: 'kg');
-    expect(trend, hasLength(2));
-    expect(trend.first.$2, closeTo(114.583, 0.001));
-    expect(trend.first.$1.isBefore(trend.last.$1), isTrue);
-  });
-
-  test('active time removes paused time', () async {
-    final id = await w.startSession();
-    clock.advance(const Duration(minutes: 10));
-    await w.pause(id);
-    clock.advance(const Duration(minutes: 5));
-    await w.resume(id);
-    clock.advance(const Duration(minutes: 20));
-    await w.end(id, finished: true);
-    final s = (await w.loadSession(id))!.session;
-    expect(activeTime(s), const Duration(minutes: 30));
   });
 
   test('planned roadmap days follow the chosen weekdays', () {

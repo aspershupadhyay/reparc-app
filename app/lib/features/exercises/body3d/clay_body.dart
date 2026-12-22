@@ -154,8 +154,8 @@ class _ClayBodyState extends State<ClayBody> with SingleTickerProviderStateMixin
   }
 
   void _release([double velocity = 0]) {
-    _held = false;
-    if (reduceMotion(context) || velocity.abs() < 40) return;
+    setState(() => _held = false);
+    if (velocity.abs() < 40 || reduceMotion(context)) return;
     _spin = (velocity * 0.011).clamp(-9.0, 9.0);
     _wake();
   }
@@ -167,7 +167,8 @@ class _ClayBodyState extends State<ClayBody> with SingleTickerProviderStateMixin
 
   /// A quarter turn, for a screen reader's swipe.
   void _quarter(double by) {
-    _yaw += by * math.pi / 2;
+    // The build says which side shows now.
+    setState(() => _yaw += by * math.pi / 2);
     if (reduceMotion(context)) {
       _s
         ..yaw = _yaw

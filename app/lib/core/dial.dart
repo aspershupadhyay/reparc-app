@@ -272,8 +272,17 @@ class _StepDialState extends State<StepDial> with SingleTickerProviderStateMixin
       container: true,
       label: widget.label,
       value: spoken,
-      increasedValue: _at < _last ? widget.speak(_stops[_at + 1]) : spoken,
-      decreasedValue: _at > 0 ? widget.speak(_stops[_at - 1]) : spoken,
+      // On an empty dial the first swipe either way takes the start value.
+      increasedValue: empty
+          ? widget.speak(_stops[_at])
+          : _at < _last
+          ? widget.speak(_stops[_at + 1])
+          : spoken,
+      decreasedValue: empty
+          ? widget.speak(_stops[_at])
+          : _at > 0
+          ? widget.speak(_stops[_at - 1])
+          : spoken,
       onIncrease: () => _step(1),
       onDecrease: () => _step(-1),
       onTap: _type,
@@ -421,93 +430,6 @@ class _TapePainter extends CustomPainter {
 List<double> stopsBetween(double from, double to, double step) => [
   for (var i = 0; from + i * step <= to + step * 1e-6; i++) ((from + i * step) * 1000).round() / 1000,
 ];
-
-/// Asks for an exact number. Null when the person closes it or types
-/// something outside [min]–[max] and gives up.
-Future<double?> askNumber(
-  BuildContext context, {
-  required String title,
-  required double? value,
-  required double min,
-  required double max,
-  String? unit,
-  bool whole = false,
-}) => showAppSheet<double>(
-  context,
-  (_) => _NumberSheet(title: title, value: value, min: min, max: max, unit: unit, whole: whole),
-);
-
-class _NumberSheet extends StatefulWidget {
-  const _NumberSheet({
-    required this.title,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.unit,
-    required this.whole,
-  });
-  final String title;
-  final double? value;
-  final double min, max;
-  final String? unit;
-  final bool whole;
-
-  @override
-  State<_NumberSheet> createState() => _NumberSheetState();
-}
-
-class _NumberSheetState extends State<_NumberSheet> {
-  late final _text = TextEditingController(
-    text: widget.value == null ? '' : fmtNum(widget.value, maxDecimals: 2).replaceAll(',', ''),
-  );
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _done() {
-    final v = parseDecimal(_text.text);
-    if (v == null || v.isNaN || v < widget.min || v > widget.max || (widget.whole && v != v.roundToDouble())) {
-      setState(() => _error = 'Enter a number from ${fmtNum(widget.min)} to ${fmtNum(widget.max)}.');
-      return;
-    }
-    Navigator.pop(context, v);
-  }
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xl, Space.gutter, Space.xl),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _text,
-          autofocus: true,
-          keyboardType: TextInputType.numberWithOptions(decimal: !widget.whole),
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _done(),
-          decoration: InputDecoration(
-            labelText: widget.title,
-            suffixText: widget.unit,
-            errorText: _error,
-            errorMaxLines: 2,
-          ),
-        ),
-        const SizedBox(height: Space.l),
-        FilledButton(onPressed: _done, child: const Text('Done')),
-      ],
-    ),
-  );
-}
 
 /// One number on a dial in a sheet, with one button.
 Future<double?> showDialSheet(

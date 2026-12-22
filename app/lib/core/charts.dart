@@ -275,6 +275,9 @@ class _ReadChartState extends State<ReadChart> with TickerProviderStateMixin {
                       onTapDown: (d) => _at(d.localPosition.dx, w),
                       onTapUp: (_) => _off(),
                       onTapCancel: _off,
+                      // A drag ends the tap first. It reads at once, so the number
+                      // does not go back to rest for a moment.
+                      onHorizontalDragStart: (d) => _at(d.localPosition.dx, w),
                       onHorizontalDragUpdate: (d) => _at(d.localPosition.dx, w),
                       onHorizontalDragEnd: (_) => _off(),
                       onHorizontalDragCancel: _off,

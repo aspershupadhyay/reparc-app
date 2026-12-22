@@ -81,17 +81,21 @@ class _AppPageState extends State<AppPage> {
     // A tab ends 42 px above the tab bar, a page 48 px above the edge.
     final end = widget.bottom != null
         ? 28.0
-        : widget.back
-        ? math.max(48.0, media.padding.bottom + 28)
-        : media.padding.bottom + 42;
+        : (widget.back ? math.max(48.0, media.padding.bottom + 28) : media.padding.bottom + 42);
     return Scaffold(
       backgroundColor: p.bg,
-      // Clear of the tab bar, which lies over the page.
+      // Above the tab bar, which lies over the page and would take the tap.
       bottomNavigationBar: widget.bottom == null
           ? null
-          : Padding(
-              padding: EdgeInsets.fromLTRB(side, 10, side, math.max(20, media.padding.bottom + 12)),
-              child: widget.bottom,
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: p.bg,
+                border: Border(top: BorderSide(color: p.line)),
+              ),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(side, 8, side, math.max(24, media.padding.bottom + 10)),
+                child: widget.bottom,
+              ),
             ),
       body: Stack(
         children: [
@@ -362,18 +366,16 @@ class SectionTitle extends StatelessWidget {
         ],
       ],
     );
-    return Padding(
-      padding: EdgeInsets.only(top: top, bottom: (sub == null ? 6 : 0) + bottom),
-      child: action == null
-          ? words
-          // The action is 48 px to touch and does not push the title down.
-          : Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Padding(padding: const EdgeInsets.only(right: 52), child: words),
-                Positioned(right: -12, top: -11, child: action!),
-              ],
-            ),
+    final space = EdgeInsets.only(top: top, bottom: (sub == null ? 6 : 0) + bottom);
+    if (action == null) return Padding(padding: space, child: words);
+    // The action is 48 px and does not push the title down. The space above
+    // is inside the stack, so a finger there still reaches the action.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(padding: space.copyWith(right: 52), child: words),
+        Positioned(right: -12, top: top - 11, child: action!),
+      ],
     );
   }
 }
