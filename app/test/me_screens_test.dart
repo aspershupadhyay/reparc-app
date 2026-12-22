@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ import 'package:reparc/domain/targets.dart';
 import 'package:reparc/features/exercises/library/library.dart';
 import 'package:reparc/features/me/privacy_screen.dart';
 import 'package:reparc/features/workout/plans.dart';
+import 'package:reparc/features/me/me_screen.dart';
 import 'package:reparc/health/health_service.dart';
 import 'package:reparc/health/live_steps.dart';
 import 'package:reparc/updates/update_controller.dart';
@@ -127,6 +129,30 @@ void main() {
     await tap(tester, row(title));
     await tap(tester, find.widgetWithText(PickRow, answer));
   }
+
+  testWidgets('a sheet over the page, wherever the page is scrolled to', (tester) async {
+    // A row at the edge of the list once broke the accessibility tree here,
+    // so a screen reader lost the page.
+    await pump(tester, '/me', size: const Size(390, 900));
+    final page = tester.element(find.byType(MeScreen));
+    final at = Scrollable.of(
+      find.descendant(of: find.byType(MeScreen), matching: find.byType(SizedBox)).evaluate().first,
+    ).position;
+    for (var y = 0.0; y < 700; y += 40) {
+      at.jumpTo(y);
+      await tester.pumpAndSettle();
+      final before = tester.getTopLeft(find.text('Your plan'));
+      unawaited(showAppSheet<void>(page, (_) => const SheetBody(title: 'Sheet', children: [Text('Hello')])));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'scrolled to $y');
+      expect(tester.getTopLeft(find.text('Your plan')), isNot(before), reason: 'The page steps back');
+      Navigator.of(page, rootNavigator: true).pop();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Your plan')), before);
+      expect(tester.element(find.byType(MeScreen)), same(page));
+    }
+    await unmount(tester);
+  });
 
   group('Me saves', () {
     testWidgets('the look, the units, and calories', (tester) async {

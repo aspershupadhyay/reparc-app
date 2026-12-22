@@ -6,6 +6,7 @@ import 'motion.dart';
 import 'page_motion.dart';
 import 'palette.dart';
 import 'tokens.dart';
+import 'under_sheet.dart';
 
 /// The app's one typeface on every phone: Inter, as in the accepted Chalk
 /// prototype (D-040, which replaces D-023).
@@ -351,9 +352,10 @@ class _ReducedMotionAware extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    final page = UnderSheet(route: route, child: child);
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
-      return FadeTransition(opacity: animation, child: child);
+      return FadeTransition(opacity: animation, child: page);
     }
-    return inner.buildTransitions(route, context, animation, secondaryAnimation, child);
+    return inner.buildTransitions(route, context, animation, secondaryAnimation, page);
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import 'motion.dart';
+import 'under_sheet.dart';
 
 /// Where the last finger went down. A new colour or a new screen opens from
 /// there, so the change starts at the thing that caused it.
@@ -208,8 +209,9 @@ class _FloodRoute<T> extends PageRoute<T> {
 
   @override
   Widget buildTransitions(BuildContext context, Animation<double> a, Animation<double> b, Widget child) {
-    if (reduceMotion(context)) return child;
-    return _FloodTransition(animation: a, from: _from, child: child);
+    final page = UnderSheet(route: this, child: child);
+    if (reduceMotion(context)) return page;
+    return _FloodTransition(animation: a, from: _from, child: page);
   }
 }
 
