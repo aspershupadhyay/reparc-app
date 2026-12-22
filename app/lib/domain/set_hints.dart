@@ -158,3 +158,20 @@ String lastTimeText(List<SetEntry> sets, String Function(double) number) {
   ];
   return [parts.join(', '), ?unit].join(' ');
 }
+
+/// Moves from the library that are held, not repeated, by catalog ID. Their
+/// sets get a time to aim for instead of reps.
+const heldMoves = {
+  'plank',
+  'lib:Plank',
+  'lib:Side_Bridge',
+  'lib:Push_Up_to_Side_Plank',
+  'lib:One_Handed_Hang',
+  'lib:Isometric_Chest_Squeezes',
+  'lib:Isometric_Neck_Exercise_-_Front_And_Back',
+  'lib:Isometric_Neck_Exercise_-_Sides',
+};
+
+/// The first aim for a hold, in seconds. After that it is the time held
+/// last time.
+const firstHoldSec = 30;

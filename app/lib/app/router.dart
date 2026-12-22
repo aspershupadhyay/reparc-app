@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../activity/activity_screen.dart';
 import '../activity/track_screen.dart';
+import '../core/flood.dart';
 import '../features/analytics/analytics_screen.dart';
 import '../features/analytics/methods_screen.dart';
 import '../features/analytics/metric_screen.dart';
@@ -204,8 +205,8 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
     GoRoute(
       path: '/live/:id',
       parentNavigatorKey: rootNavigatorKey,
-      pageBuilder: (_, s) => MaterialPage(
-        fullscreenDialog: true,
+      pageBuilder: (_, s) => FloodPage(
+        key: s.pageKey,
         child: LiveSessionScreen(id: s.pathParameters['id']!),
       ),
     ),
@@ -213,8 +214,8 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
     GoRoute(
       path: '/track/:id',
       parentNavigatorKey: rootNavigatorKey,
-      pageBuilder: (_, s) => MaterialPage(
-        fullscreenDialog: true,
+      pageBuilder: (_, s) => FloodPage(
+        key: s.pageKey,
         child: TrackScreen(id: s.pathParameters['id']!),
       ),
     ),

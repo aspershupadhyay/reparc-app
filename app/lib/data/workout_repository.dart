@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../core/clock.dart';
 import '../domain/analytics.dart';
 import '../domain/guide.dart';
+import '../domain/set_hints.dart';
 import 'body_repository.dart' show kgPerLb;
 import 'database.dart';
 import '../domain/roadmap.dart';
@@ -667,12 +668,33 @@ class WorkoutRepository {
   /// Adds an exercise with [sets] empty working sets (3 by default).
   Future<String> addExerciseWithSets(String sessionId, String exerciseId, {int sets = defaultSetCount}) =>
       db.transaction(() async {
-        final id = await addSessionExercise(sessionId, exerciseId);
+        final id = await addSessionExercise(sessionId, exerciseId), hold = await _holdFor(exerciseId);
         for (var i = 0; i < sets; i++) {
-          await addSet(id);
+          final set = await addSet(id);
+          if (hold != null) await updateSet(set, SetEntriesCompanion(targetSec: Value(hold)));
         }
         return id;
       });
+
+  /// Seconds to aim for on a move that is held: the last time held, else a
+  /// first aim. Null for a move with reps.
+  Future<int?> _holdFor(String exerciseId) async {
+    final e = await (db.select(db.exercises)..where((x) => x.id.equals(exerciseId))).getSingleOrNull();
+    if (!heldMoves.contains(e?.catalogId)) return null;
+    final last =
+        await (db.select(db.setEntries).join([
+                innerJoin(db.sessionExercises, db.sessionExercises.id.equalsExp(db.setEntries.sessionExerciseId)),
+              ])
+              ..where(
+                db.sessionExercises.exerciseId.equals(exerciseId) &
+                    db.setEntries.completed.equals(true) &
+                    db.setEntries.durationSec.isBiggerThanValue(0),
+              )
+              ..orderBy([OrderingTerm.desc(db.setEntries.completedAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    return last?.readTable(db.setEntries).durationSec ?? firstHoldSec;
+  }
 
   Future<void> replaceSessionExercise(String itemId, String exerciseId) =>
       (db.update(db.sessionExercises)..where((x) => x.id.equals(itemId))).write(
@@ -697,6 +719,64 @@ class WorkoutRepository {
         SessionExercisesCompanion(position: Value(i), updatedAt: Value(_now)),
       );
     }
+  });
+
+  /// Does [itemId] next: it moves in front of the first exercise that still
+  /// has sets to do, and is no longer skipped.
+  Future<void> doNext(String sessionId, String itemId) => db.transaction(() async {
+    final d = await loadSession(sessionId);
+    if (d == null) return;
+    final from = d.exercises.indexWhere((e) => e.item.id == itemId);
+    if (from < 0) return;
+    if (d.exercises[from].item.skipped) await setSkipped(itemId, false);
+    final to = d.exercises.indexWhere((e) => !e.item.skipped && e.sets.any((s) => !s.completed));
+    if (to >= 0 && to < from) await moveSessionExercise(sessionId, from, to);
+  });
+
+  /// Puts [exerciseId] in the place of an exercise during a workout. Sets
+  /// that are done stay with the exercise they were done on; the sets still
+  /// to do go to the new one, without the old weight.
+  Future<void> swapSessionExercise(String itemId, String exerciseId) => db.transaction(() async {
+    final item = await (db.select(db.sessionExercises)..where((x) => x.id.equals(itemId))).getSingle();
+    final d = (await loadSession(item.sessionId))!;
+    final at = d.exercises.indexWhere((e) => e.item.id == itemId), view = d.exercises[at];
+    final open = [
+      for (final s in view.sets)
+        if (!s.completed) s,
+    ];
+    var to = itemId;
+    if (open.length == view.sets.length) {
+      await replaceSessionExercise(itemId, exerciseId);
+    } else {
+      to = await addSessionExercise(item.sessionId, exerciseId);
+      if (item.note case final note?) await _setNote(to, note);
+      await moveSessionExercise(item.sessionId, d.exercises.length, at + 1);
+    }
+    for (final (i, s) in open.indexed) {
+      await updateSet(
+        s.id,
+        SetEntriesCompanion(
+          sessionExerciseId: Value(to),
+          position: Value(i),
+          load: const Value(null),
+          loadUnit: const Value(null),
+          reps: const Value(null),
+        ),
+      );
+    }
+  });
+
+  /// One more set like the last one of this exercise.
+  Future<String> addSetLike(String itemId) => db.transaction(() async {
+    final last =
+        await (db.select(db.setEntries)
+              ..where((x) => x.sessionExerciseId.equals(itemId))
+              ..orderBy([(x) => OrderingTerm.desc(x.position)])
+              ..limit(1))
+            .getSingleOrNull();
+    final id = await addSet(itemId, type: last?.setType ?? SetType.working);
+    if (last?.targetSec case final sec?) await updateSet(id, SetEntriesCompanion(targetSec: Value(sec)));
+    return id;
   });
 
   /// Removes an exercise and its sets. Returns what is needed for undo.

@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -224,7 +224,7 @@ class Frost extends StatelessWidget {
               final line = BorderSide(color: p.line.withValues(alpha: v));
               return ClipRect(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: blur * v, sigmaY: blur * v),
+                  filter: ui.ImageFilter.blur(sigmaX: blur * v, sigmaY: blur * v),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: p.bg.withValues(alpha: opacity * v),
@@ -634,12 +634,18 @@ class QuietButton extends StatelessWidget {
     this.glyph,
     this.expand = false,
     this.on,
+    this.height = minTarget,
+    this.spoken,
   });
   final String label;
   final VoidCallback? onTap;
   final IconData? icon;
   final AppGlyph? glyph;
   final bool expand;
+  final double height;
+
+  /// What a screen reader says, when [label] is too short for it.
+  final String? spoken;
 
   /// Set for a chip that can be selected.
   final bool? on;
@@ -652,9 +658,9 @@ class QuietButton extends StatelessWidget {
     final fg = sel ? p.inverse : p.ink;
     final body = AnimatedContainer(
       duration: motionOf(context, Motion.standard),
-      constraints: const BoxConstraints(minHeight: minTarget, minWidth: minTarget),
+      constraints: BoxConstraints(minHeight: height, minWidth: minTarget),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: Space.s),
-      decoration: BoxDecoration(color: sel ? p.ink : p.surfaceAlt, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(color: sel ? p.ink : p.surfaceAlt, borderRadius: BorderRadius.circular(height / 2)),
       child: Row(
         mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -673,7 +679,7 @@ class QuietButton extends StatelessWidget {
     );
     return Opacity(
       opacity: onTap == null ? 0.4 : 1,
-      child: Pressable(onTap: onTap, label: label, selected: on, scale: 0.965, child: body),
+      child: Pressable(onTap: onTap, label: spoken ?? label, selected: on, scale: 0.965, child: body),
     );
   }
 }
@@ -1620,4 +1626,40 @@ class StepList extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A list that fades out at its edges, where it slides under what is above
+/// and below it.
+class EdgeFade extends StatelessWidget {
+  const EdgeFade({super.key, this.top = 10, this.bottom = 18, required this.child});
+  final double top, bottom;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(foregroundPainter: _FadePainter(context.pal.bg, top, bottom), child: child);
+}
+
+class _FadePainter extends CustomPainter {
+  _FadePainter(this.bg, this.top, this.bottom);
+  final Color bg;
+  final double top, bottom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    void strip(double from, double to) {
+      if (from == to) return;
+      final box = Rect.fromLTRB(0, math.min(from, to), size.width, math.max(from, to));
+      canvas.drawRect(
+        box,
+        Paint()..shader = ui.Gradient.linear(Offset(0, from), Offset(0, to), [bg, bg.withValues(alpha: 0)]),
+      );
+    }
+
+    strip(0, top);
+    strip(size.height, size.height - bottom);
+  }
+
+  @override
+  bool shouldRepaint(_FadePainter o) => o.bg != bg || o.top != top || o.bottom != bottom;
 }

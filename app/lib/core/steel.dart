@@ -9,8 +9,8 @@ import 'palette.dart';
 /// (handbook 3.8). A round thing needs shading to look round; these shaders
 /// draw an object, never a background or a button.
 abstract final class Steel {
-  static Paint rod(Rect r) => Paint()
-    ..shader = ui.Gradient.linear(r.topLeft, r.bottomLeft, PlateColors.rod, PlateColors.rodStops);
+  static Paint rod(Rect r) =>
+      Paint()..shader = ui.Gradient.linear(r.topLeft, r.bottomLeft, PlateColors.rod, PlateColors.rodStops);
 
   /// Shade across a plate seen from its edge.
   static Paint edge(Rect r) => Paint()

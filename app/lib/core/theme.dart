@@ -55,8 +55,22 @@ extension WeightStyle on TextStyle {
   TextStyle get tabular => copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }
 
+/// Icons of the status bar and the navigation bar that show on [p]. The app
+/// draws under both bars.
+SystemUiOverlayStyle barsOn(Palette p) {
+  final dark = p.brightness == Brightness.dark, icons = dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
+    statusBarBrightness: p.brightness,
+    statusBarIconBrightness: icons,
+    systemNavigationBarIconBrightness: icons,
+  );
+}
+
 ThemeData buildTheme(Palette p) {
-  final dark = p.brightness == Brightness.dark;
   // The prototype's scale (handbook 3.9). Body text has 1.45 line height.
   final t = TextTheme(
     // A page's big number.
@@ -135,7 +149,7 @@ ThemeData buildTheme(Palette p) {
       scrolledUnderElevation: 0,
       centerTitle: true,
       titleTextStyle: t.titleMedium,
-      systemOverlayStyle: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      systemOverlayStyle: barsOn(p),
     ),
     cardTheme: CardThemeData(
       color: p.surface,

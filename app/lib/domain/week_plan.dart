@@ -99,7 +99,12 @@ WeekPlan weekPlanOf({
   }
   final extra = <({String id, int wd})>[];
   for (final s in left) {
-    final free = nextWeek ? const <int>[] : [for (final wd in open) if (!taken.containsKey(wd)) wd];
+    final free = nextWeek
+        ? const <int>[]
+        : [
+            for (final wd in open)
+              if (!taken.containsKey(wd)) wd,
+          ];
     if (free.isEmpty) {
       extra.add(s);
       continue;
@@ -110,10 +115,25 @@ WeekPlan weekPlanOf({
 
   // What is still open takes the plan's next days in order, today first and
   // a missed day last.
-  final todo = [for (final wd in open) if (!taken.containsKey(wd)) wd];
-  final ahead = nextWeek ? todo : [for (final wd in todo) if (wd >= today.weekday) wd];
-  final missed = nextWeek ? const <int>[] : [for (final wd in todo) if (wd < today.weekday) wd];
-  final dayFor = {for (final (i, wd) in [...ahead, ...missed].indexed) wd: (nextDay + i) % days};
+  final todo = [
+    for (final wd in open)
+      if (!taken.containsKey(wd)) wd,
+  ];
+  final ahead = nextWeek
+      ? todo
+      : [
+          for (final wd in todo)
+            if (wd >= today.weekday) wd,
+        ];
+  final missed = nextWeek
+      ? const <int>[]
+      : [
+          for (final wd in todo)
+            if (wd < today.weekday) wd,
+        ];
+  final dayFor = {
+    for (final (i, wd) in [...ahead, ...missed].indexed) wd: (nextDay + i) % days,
+  };
 
   final slots = [
     for (final wd in open)

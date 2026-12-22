@@ -197,7 +197,7 @@ class _ClayBodyState extends State<ClayBody> with SingleTickerProviderStateMixin
             duration: motionOf(context, const Duration(milliseconds: 500)),
             child: CustomPaint(
               size: Size.infinite,
-              isComplex: true,
+              isComplex: _painter != null,
               painter: painter == null ? null : _BodyPainter(painter, _s, dark ? Clay.dark : Clay.light),
             ),
           ),

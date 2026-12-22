@@ -2,243 +2,116 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../core/motion.dart';
 import '../../core/palette.dart';
 
-/// What the inner ring is timing. Each phase has its own colours, so the
-/// user can tell a set from a rest at a glance.
-enum RingPhase { ready, warmup, set, rest, paused }
-
-/// The colours of a phase on the dark workout panel: a gradient for the
-/// inner ring. They come from the dark palette, because the panel is dark
-/// in both modes.
-List<Color> ringColors(RingPhase phase) {
-  const p = Palette.dark;
-  return switch (phase) {
-    // Sunrise: getting warm.
-    RingPhase.warmup => [p.tone3, p.energy],
-    // Heat: working.
-    RingPhase.set => [p.tone1, p.tone3],
-    // Cool water: recovering.
-    RingPhase.rest => [p.tone2, p.brand],
-    RingPhase.paused => [p.onPanelSoft, p.onPanelSoft],
-    RingPhase.ready => [p.brand, p.energy],
-  };
-}
-
-/// Two rings around one clock (handbook 4.13).
+/// Two rings around one clock (handbook 4.13), on the same picture as the
+/// bar, 390 wide.
 ///
-/// The outer ring is the whole session: one segment for each set, filled as
-/// sets are done, with the set being done now lit in the phase colour. The
-/// inner ring is the set or rest now: it fills as the time runs. The middle
-/// holds the clock and one word for the phase.
-class RingClock extends StatelessWidget {
-  const RingClock({
-    super.key,
-    required this.phase,
-    required this.done,
-    required this.total,
-    required this.progress,
-    required this.time,
-    required this.label,
-    required this.semantic,
-    this.size = 232,
-    this.current,
-    this.showText = true,
-  });
+/// The outer ring is the whole workout: one dash for each set, in order,
+/// bright when it is done. The inner ring is the set or the rest now.
+class ClockRings extends StatelessWidget {
+  const ClockRings({super.key, required this.done, required this.part, required this.scale});
 
-  /// False for the small ring in the folded header.
-  final bool showText;
+  /// Every set of the workout, done or not.
+  final List<bool> done;
 
-  final RingPhase phase;
+  /// The inner ring, 0 to 1.
+  final Animation<double> part;
 
-  /// Sets done and sets in the session.
-  final int done;
-  final int total;
+  /// Screen pixels for one pixel of the picture.
+  final double scale;
 
-  /// Index of the set being done now, lit on the outer ring.
-  final int? current;
-
-  /// Fill of the inner ring, 0 to 1. Null leaves it empty, for a set the
-  /// user ends.
-  final double? progress;
-
-  /// "1:15".
-  final String time;
-
-  /// "Rest", "Set 2 of 3".
-  final String label;
-
-  /// What a screen reader says.
-  final String semantic;
-  final double size;
+  /// Half the width the rings take, on the picture.
+  static const reach = 78.5;
 
   @override
   Widget build(BuildContext context) {
-    const p = Palette.dark;
-    final t = Theme.of(context).textTheme;
-    final still = reduceMotion(context);
-    final colors = ringColors(phase);
-    return Semantics(
-      label: semantic,
-      excludeSemantics: true,
-      child: SizedBox.square(
-        dimension: size,
-        child: TweenAnimationBuilder<double>(
-          // The inner ring glides between the one-second ticks.
-          tween: Tween(end: progress ?? 0),
-          duration: still ? Duration.zero : const Duration(milliseconds: 900),
-          curve: Curves.linear,
-          builder: (context, value, _) => CustomPaint(
-            painter: _RingsPainter(
-              done: done,
-              total: total,
-              current: current,
-              progress: progress == null ? null : value,
-              colors: colors,
-              track: p.panelRaised,
-              doneColor: p.onPanel.withValues(alpha: 0.85),
-            ),
-            child: !showText
-                ? null
-                : Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(size * 0.2),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              label.toUpperCase(),
-                              style: t.labelSmall?.copyWith(
-                                color: colors.first,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              time,
-                              style: t.displayMedium?.copyWith(
-                                color: p.onPanel,
-                                fontWeight: FontWeight.w600,
-                                height: 1.0,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
+    final p = context.pal;
+    return SizedBox.square(
+      dimension: reach * 2 * scale,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _Outer(done: done, scale: scale, ink: p.ink, track: p.track),
+          foregroundPainter: _Inner(part: part, scale: scale, ink: p.ink, track: p.track),
         ),
       ),
     );
   }
 }
 
-class _RingsPainter extends CustomPainter {
-  _RingsPainter({
-    required this.done,
-    required this.total,
-    required this.current,
-    required this.progress,
-    required this.colors,
-    required this.track,
-    required this.doneColor,
-  });
+const _top = -math.pi / 2;
 
-  final int done;
-  final int total;
-  final int? current;
-  final double? progress;
-  final List<Color> colors;
-  final Color track;
-  final Color doneColor;
-
-  static const _start = -math.pi / 2;
+class _Outer extends CustomPainter {
+  _Outer({required this.done, required this.scale, required this.ink, required this.track});
+  final List<bool> done;
+  final double scale;
+  final Color ink, track;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = size.shortestSide / 2;
-    final outerW = r * 0.075;
-    final innerW = r * 0.12;
-    final outerR = r - outerW / 2;
-    final innerR = outerR - outerW / 2 - r * 0.07 - innerW / 2;
-
-    // Outer ring: one segment for each set of the session.
-    final n = math.max(total, 1);
-    final gap = n > 1 ? math.min(0.06, math.pi / n * 0.35) : 0.0;
-    final seg = 2 * math.pi / n;
-    final stroke = Paint()
+    if (done.isEmpty) return;
+    canvas
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(scale);
+    const r = 76.0, around = 2 * math.pi * r;
+    final n = done.length, dash = math.max(1.0, around / n - 11) / r;
+    final box = Rect.fromCircle(center: Offset.zero, radius: r);
+    final line = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = outerW
-      ..strokeCap = n > 40 ? StrokeCap.butt : StrokeCap.round;
-    final outerRect = Rect.fromCircle(center: c, radius: outerR);
-    for (var i = 0; i < n; i++) {
-      stroke.color = total == 0
-          ? track
-          : i < done
-          ? doneColor
-          : i == current
-          ? colors.first
-          : track;
-      // Round caps reach past the arc, so the gap takes them into account.
-      final capGap = stroke.strokeCap == StrokeCap.round ? outerW / outerR : 0.0;
-      final sweep = math.max(seg - gap - capGap, 0.001);
-      canvas.drawArc(outerRect, _start + i * seg + (gap + capGap) / 2, sweep, false, stroke);
-    }
-
-    // Inner ring: the track, then the time run so far as a gradient.
-    final innerRect = Rect.fromCircle(center: c, radius: innerR);
-    canvas.drawCircle(
-      c,
-      innerR,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = innerW
-        ..color = track,
-    );
-    final v = (progress ?? 0).clamp(0.0, 1.0);
-    if (v <= 0) return;
-    final sweep = 2 * math.pi * v;
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = innerW
       ..strokeCap = StrokeCap.round
-      ..shader = SweepGradient(
-        startAngle: 0,
-        endAngle: math.max(sweep, 0.01),
-        colors: colors,
-        transform: const GradientRotation(_start),
-      ).createShader(innerRect);
-    canvas.drawArc(innerRect, _start, sweep, false, arc);
-
-    // A bright head on the moving end, so the eye finds "now". Near the
-    // start it would sit on the arc's round start cap and show as two
-    // dots (launch review, 2026-10-10), so it waits until they part.
-    if (sweep < 2 * innerW / innerR) return;
-    final head = Offset(c.dx + innerR * math.cos(_start + sweep), c.dy + innerR * math.sin(_start + sweep));
-    canvas.drawCircle(
-      head,
-      innerW * 0.75,
-      Paint()
-        ..color = colors.last.withValues(alpha: 0.35)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    canvas.drawCircle(head, innerW * 0.32, Paint()..color = Colors.white);
+      // With very many sets the dashes would touch, so they get thinner.
+      ..strokeWidth = math.min(5, math.max(1.5, around / n * 0.5));
+    for (final (i, on) in done.indexed) {
+      canvas.drawArc(
+        box,
+        _top + i / n * 2 * math.pi + 2.4 * math.pi / 180,
+        dash,
+        false,
+        line..color = on ? ink : track,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(_RingsPainter old) =>
-      old.done != done ||
-      old.total != total ||
-      old.current != current ||
-      old.progress != progress ||
-      old.colors != colors ||
-      old.track != track ||
-      old.doneColor != doneColor;
+  bool shouldRepaint(_Outer o) {
+    if (o.ink != ink || o.track != track || o.scale != scale || o.done.length != done.length) return true;
+    for (var i = 0; i < done.length; i++) {
+      if (o.done[i] != done[i]) return true;
+    }
+    return false;
+  }
+}
+
+class _Inner extends CustomPainter {
+  _Inner({required this.part, required this.scale, required this.ink, required this.track}) : super(repaint: part);
+  final Animation<double> part;
+  final double scale;
+  final Color ink, track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(scale);
+    const r = 64.0;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..color = track;
+    canvas.drawCircle(Offset.zero, r, line);
+    final v = part.value.clamp(0.0, 1.0);
+    if (v <= 0) return;
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset.zero, radius: r),
+      _top,
+      2 * math.pi * v,
+      false,
+      line
+        ..color = ink
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Inner o) => o.ink != ink || o.track != track || o.scale != scale;
 }

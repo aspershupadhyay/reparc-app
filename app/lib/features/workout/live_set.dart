@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database.dart';
@@ -5,75 +6,91 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings_repository.dart';
 import '../../data/workout_repository.dart';
+import '../../domain/guide.dart' show nextAim;
 import '../../domain/plates.dart';
 import '../../domain/set_hints.dart';
 import '../../domain/strength.dart';
 import '../exercises/library/library.dart';
 import 'guide_controller.dart';
 
-/// What the user is turning on the dials now, before the record has it, and
-/// which set they chose to look at in a rest (handbook 4.15).
+/// What the person is turning on the dials now, before the record has it,
+/// and the finished set they opened to correct (handbook 4.15).
 class LiveDraft {
-  const LiveDraft({this.setId, this.load, this.reps, this.turning = false, this.pickedId, this.pickedIn});
+  const LiveDraft({this.setId, this.load, this.reps, this.sec, this.turning = false, this.editId, this.askedId});
 
   final String? setId;
   final double? load;
   final int? reps;
 
+  /// Time of a timed set, in seconds.
+  final int? sec;
+
   /// Still turning, or not saved yet.
   final bool turning;
 
-  /// The set chosen in the rest that started at [pickedIn]. A new rest
-  /// starts again with its own set.
-  final String? pickedId;
-  final DateTime? pickedIn;
+  /// The finished set that is open for a change.
+  final String? editId;
+
+  /// A set that ended on its timer and was left without reps on purpose.
+  final String? askedId;
 }
 
 class LiveDraftController extends Notifier<LiveDraft> {
   @override
   LiveDraft build() => const LiveDraft();
 
-  LiveDraft _next({String? setId, double? load, int? reps, bool turning = false}) => LiveDraft(
-    setId: setId,
-    load: load,
-    reps: reps,
-    turning: turning,
-    pickedId: state.pickedId,
-    pickedIn: state.pickedIn,
-  );
-
-  void turn(String setId, {double? load, int? reps}) {
-    final same = state.setId == setId;
-    state = _next(
+  void turn(String setId, {double? load, int? reps, int? sec}) {
+    final d = state, same = d.setId == setId;
+    state = LiveDraft(
       setId: setId,
-      load: load ?? (same ? state.load : null),
-      reps: reps ?? (same ? state.reps : null),
+      load: load ?? (same ? d.load : null),
+      reps: reps ?? (same ? d.reps : null),
+      sec: sec ?? (same ? d.sec : null),
       turning: true,
+      editId: d.editId,
+      askedId: d.askedId,
     );
   }
 
-  void pick(String setId, DateTime? rest) => state = LiveDraft(
-    setId: state.setId,
-    load: state.load,
-    reps: state.reps,
-    turning: state.turning,
-    pickedId: setId,
-    pickedIn: rest,
-  );
-
   /// The values reached the record, unless the dial turned on meanwhile.
-  void saved(String setId, {double? load, int? reps}) {
+  void saved(String setId, {double? load, int? reps, int? sec}) {
     final d = state;
-    if (d.setId != setId || (load != null && d.load != load) || (reps != null && d.reps != reps)) return;
-    state = _next(setId: d.setId, load: d.load, reps: d.reps);
+    if (d.setId != setId ||
+        (load != null && d.load != load) ||
+        (reps != null && d.reps != reps) ||
+        (sec != null && d.sec != sec)) {
+      return;
+    }
+    state = LiveDraft(setId: d.setId, load: d.load, reps: d.reps, sec: d.sec, editId: d.editId, askedId: d.askedId);
   }
 
   /// The record changed: from here it speaks for itself.
   void recordChanged() {
-    if (state.setId != null && !state.turning) state = _next();
+    if (state.setId != null && !state.turning) drop();
   }
 
-  void drop() => state = _next();
+  void drop() => state = LiveDraft(editId: state.editId, askedId: state.askedId);
+
+  /// Opens a finished set to correct it, or closes it when it is open.
+  void edit(String setId) => state = LiveDraft(editId: state.editId == setId ? null : setId, askedId: state.askedId);
+
+  /// Keeps a finished set open while its numbers are being changed.
+  void hold(String setId) {
+    final d = state;
+    if (d.editId == setId) return;
+    state = LiveDraft(
+      setId: d.setId,
+      load: d.load,
+      reps: d.reps,
+      sec: d.sec,
+      turning: d.turning,
+      editId: setId,
+      askedId: d.askedId,
+    );
+  }
+
+  /// Closes the set that was being corrected.
+  void close(String setId) => state = LiveDraft(askedId: setId);
 }
 
 final liveDraftProvider = NotifierProvider<LiveDraftController, LiveDraft>(LiveDraftController.new);
@@ -95,24 +112,66 @@ final liveDraftProvider = NotifierProvider<LiveDraftController, LiveDraft>(LiveD
 bool needsReps(SessionExerciseView e, SetEntry s) =>
     s.completed && s.reps == null && !isTimedSet(s) && !isWarmupMove(e);
 
-/// The set the dials and the bar show: the running set; in a rest, the set
-/// the user picked, else the one just done while its reps are missing, else
-/// the next one.
+/// The set the dials and the bar show: a finished set that is open for a
+/// change; the running set; a set that ended on its timer and still needs
+/// its reps; else the next one.
 (SessionExerciseView, SetEntry)? focusSet(SessionDetail d, GuideState g, LiveDraft draft) {
-  if (g.phase == GuidePhase.set) {
-    for (final e in d.exercises) {
-      for (final s in e.sets) {
-        if (s.id == g.setId) return (e, s);
-      }
+  final running = g.phase == GuidePhase.set ? _find(d, g.setId) : null;
+  if (_find(d, draft.editId) case final open? when open.$2.completed) return open;
+  if (running != null) return running;
+  final next = nextSet(d);
+  if (d.session.restStartedAt == null && next != null) return next;
+  final done = lastDoneSet(d);
+  return done != null && done.$2.id != draft.askedId && needsReps(done.$1, done.$2) ? done : next;
+}
+
+(SessionExerciseView, SetEntry)? _find(SessionDetail d, String? setId) {
+  if (setId == null) return null;
+  for (final e in d.exercises) {
+    for (final s in e.sets) {
+      if (s.id == setId) return (e, s);
     }
   }
-  final next = nextSet(d);
-  final rest = d.session.restStartedAt;
-  if (rest == null) return next;
-  final done = lastDoneSet(d);
-  if (done == null) return next;
-  if (draft.pickedIn == rest) return draft.pickedId == done.$2.id ? done : next;
-  return needsReps(done.$1, done.$2) ? done : next ?? done;
+  return null;
+}
+
+/// The weight and reps of every set of one exercise as the person sees them:
+/// what is saved or on the dials, else what the set before it carries on,
+/// else the suggestion. A weight is set once, not once a set.
+List<SetHint> shownSets(
+  SessionExerciseView view, {
+  required LiftMemory? memory,
+  required LiveDraft draft,
+  required AppSettings settings,
+}) {
+  final out = <SetHint>[];
+  // What the last set of the same type carries on.
+  final loads = <bool, (double, String?)>{}, reps = <bool, int>{};
+  for (final s in view.sets) {
+    final warm = s.setType == SetType.warmup, turned = draft.setId == s.id;
+    final hint = hintFor(view, s, memory);
+    final ownLoad = (turned ? draft.load : null) ?? s.load, ownReps = (turned ? draft.reps : null) ?? s.reps;
+    if (s.completed) {
+      out.add((load: ownLoad, unit: s.loadUnit ?? settings.loadUnit, reps: ownReps));
+    } else {
+      final carry = warm ? null : loads[warm];
+      final aim = carry == null
+          ? null
+          : nextAim(load: carry.$1, reps: reps[warm], unit: carry.$2, style: settings.loadStyle);
+      out.add((
+        load: ownLoad ?? aim?.load ?? hint.load,
+        unit: (ownLoad == null ? carry?.$2 ?? hint.unit : s.loadUnit) ?? settings.loadUnit,
+        reps: ownReps ?? aim?.reps ?? hint.reps,
+      ));
+    }
+    if (ownLoad != null || loads[warm] != null) {
+      if (out.last.load case final l?) loads[warm] = (l, out.last.unit);
+    }
+    if (s.completed && ownReps != null || reps[warm] != null) {
+      if (out.last.reps case final r?) reps[warm] = r;
+    }
+  }
+  return out;
 }
 
 /// Everything the live screen draws for one set.
@@ -130,6 +189,7 @@ class LiveSet {
     required this.memory,
     required this.bar,
     required this.plates,
+    required this.sec,
   });
 
   final SessionExerciseView view;
@@ -155,6 +215,9 @@ class LiveSet {
   /// The plates this gym has, heaviest first.
   final List<double> plates;
 
+  /// How long a timed set lasts, in seconds. Null for a set of reps.
+  final int? sec;
+
   /// Weight as a share of the user's best estimate.
   double get effort {
     final best = memory?.bestEstimate;
@@ -162,20 +225,14 @@ class LiveSet {
     return load! / best;
   }
 
-  /// "Set 2", "Ramp-up 1", "Warm-up".
-  String get shortName => setName(view, set);
-
   /// What the main button saves: the values shown.
   SetHint get shown => (load: showsLoad ? load : null, unit: unit, reps: showsReps ? reps : null);
 }
 
-/// "Set 2", "Ramp-up 1", or "Warm-up".
+/// "Set 2", or "Warm-up" for a warm-up move and for the lighter sets before
+/// a big lift.
 String setName(SessionExerciseView e, SetEntry s) {
-  if (s.setType == SetType.warmup) {
-    if (isWarmupMove(e)) return 'Warm-up';
-    final ramp = e.sets.where((x) => x.setType == SetType.warmup).toList();
-    return ramp.length == 1 ? 'Ramp-up' : 'Ramp-up ${ramp.indexWhere((x) => x.id == s.id) + 1}';
-  }
+  if (s.setType == SetType.warmup) return 'Warm-up';
   final working = e.sets.where((x) => x.setType != SetType.warmup).toList();
   return 'Set ${working.indexWhere((x) => x.id == s.id) + 1}';
 }
@@ -199,9 +256,12 @@ LiveSet liveSetOf({
   final kind = loadKindOf(equipment);
   // A finished set with a weight or reps shows only what was saved.
   final open = !set.completed || (set.load == null && set.reps == null) || needsReps(view, set);
-  final load = (turned ? draft.load : null) ?? set.load ?? (open ? hint.load : null);
-  final reps = (turned ? draft.reps : null) ?? set.reps ?? (open ? hint.reps : null);
-  final unit = set.loadUnit ?? (set.load == null ? hint.unit : null) ?? settings.loadUnit;
+  // The same numbers the list of sets shows.
+  final at = view.sets.indexWhere((x) => x.id == set.id);
+  final next = set.completed || at < 0 ? hint : shownSets(view, memory: memory, draft: draft, settings: settings)[at];
+  final load = (turned ? draft.load : null) ?? set.load ?? (open ? next.load : null);
+  final reps = (turned ? draft.reps : null) ?? set.reps ?? (open ? next.reps : null);
+  final unit = set.loadUnit ?? (set.load == null ? next.unit : null) ?? settings.loadUnit;
   final timed = isTimedSet(set);
   final warmup = isWarmupMove(view);
   final body = equipment != null && EquipKind.of(equipment) == EquipKind.bodyweight;
@@ -219,6 +279,13 @@ LiveSet liveSetOf({
     memory: memory,
     bar: !kind.hasPlates || load == null ? null : loadBar(load, bar: settings.barFor(kind, unit), plates: plates),
     plates: plates,
+    sec: !timed || warmup
+        ? null
+        : (turned ? draft.sec : null) ??
+              (set.completed ? set.durationSec : null) ??
+              set.targetSec ??
+              set.durationSec ??
+              40,
   );
 }
 
@@ -234,15 +301,29 @@ LiveSet watchLiveSet(WidgetRef ref, (SessionExerciseView, SetEntry) target) => l
 );
 
 /// Saves the values the user turned to or typed.
-Future<void> saveDials(WidgetRef ref, LiveSet s, {double? load, int? reps}) async {
+Future<void> saveDials(WidgetRef ref, LiveSet s, {double? load, int? reps, int? sec}) async {
   final draft = ref.read(liveDraftProvider.notifier);
+  if (s.set.completed) draft.hold(s.set.id);
   try {
-    await ref.read(workoutRepoProvider).updateSet(s.set.id, shownValues((load: load, unit: s.unit, reps: reps)));
+    final values = shownValues((load: load, unit: s.unit, reps: reps));
+    await ref
+        .read(workoutRepoProvider)
+        .updateSet(
+          s.set.id,
+          sec == null
+              ? values
+              // The time of a set that is done is what was held; before that
+              // it is the aim.
+              : s.set.completed
+              ? values.copyWith(durationSec: Value(sec))
+              : values.copyWith(targetSec: Value(sec)),
+        );
+    if (sec != null && !s.set.completed) ref.read(guideProvider.notifier).setTime(s.set.id, sec);
   } catch (_) {
     draft.drop();
     rethrow;
   }
-  draft.saved(s.set.id, load: load, reps: reps);
+  draft.saved(s.set.id, load: load, reps: reps, sec: sec);
 }
 
 /// Weight stops for the dial. A bar moves by its lightest pair of plates;
@@ -277,3 +358,9 @@ List<double> loadStops(LoadKind kind, String unit, List<double> plates, double b
 final _stopsCache = <String, List<double>>{};
 
 final repStops = List<double>.unmodifiable([for (var i = 0; i <= 100; i++) i.toDouble()]);
+
+/// Every 5 seconds to 5 minutes, then every 30 seconds to an hour.
+final timeStops = List<double>.unmodifiable([
+  for (var i = 5; i < 300; i += 5) i.toDouble(),
+  for (var i = 300; i <= 3600; i += 30) i.toDouble(),
+]);

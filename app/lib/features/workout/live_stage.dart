@@ -1,525 +1,415 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/chalk.dart';
 import '../../core/clock.dart';
 import '../../core/format.dart';
+import '../../core/icons.dart';
+import '../../core/motion.dart';
 import '../../core/palette.dart';
 import '../../core/theme.dart';
-import '../../core/tokens.dart';
 import '../../core/widgets.dart';
-import '../../data/database.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/settings_repository.dart';
 import '../../data/workout_repository.dart';
 import '../../domain/plates.dart';
-import '../../domain/session_time.dart';
-import '../../domain/set_hints.dart';
 import 'guide_controller.dart';
+import 'live_clock.dart';
 import 'live_set.dart';
 import 'loaded_bar.dart';
-import 'plate_sheet.dart';
 import 'ring_clock.dart';
 import 'session_clock.dart';
 
-/// "Set 2 of 3", "Warm-up", or "Ramp-up".
-String describeSetShort(SessionExerciseView e, SetEntry s) {
-  if (s.setType == SetType.warmup) return isWarmupMove(e) ? 'Warm-up' : 'Ramp-up';
-  final working = e.sets.where((x) => x.setType != SetType.warmup).toList();
-  return 'Set ${working.indexWhere((x) => x.id == s.id) + 1} of ${working.length}';
-}
-
-/// What a set aims for: "60 kg × 8", "8 reps", "Hold 0:30". Weight and
-/// reps come from the set, else from [hintFor]: the set before, the last
-/// workout, or the plan.
-String? aimFor(SessionExerciseView view, SetEntry set, [LiftMemory? memory]) {
-  if (isTimedSet(set)) {
-    final sec = set.targetSec ?? set.durationSec;
-    if (sec == null) return null;
-    // "Hold" suits a plank, not 5 minutes on the bike.
-    return set.setType == SetType.warmup
-        ? fmtClock(Duration(seconds: sec))
-        : 'Hold ${fmtClock(Duration(seconds: sec))}';
-  }
-  final hint = hintFor(view, set, memory);
-  final load = set.load ?? hint.load;
-  final unit = set.load != null ? set.loadUnit : hint.unit;
-  final reps = set.reps ?? hint.reps;
-  if (load == null && reps == null) return null;
-  if (load == null) {
-    // "50%" of nothing means nothing to a new lifter: say what the weight
-    // is a share of (launch review, 2026-10-10).
-    return rampUp(view, set) != null ? '$reps reps · about half your set weight' : '$reps reps';
-  }
-  return [fmtWithUnit(load, unit, maxDecimals: 2), ?reps?.toString()].join(' × ');
-}
-
-/// The top row of the live workout: leave, the workout name, the workout
-/// time, and pause.
-class LiveTopBar extends ConsumerWidget {
-  const LiveTopBar({super.key, required this.session, this.showTime = true});
-  final WorkoutSession session;
-  final bool showTime;
+/// The top row of the live workout: leave, the workout and its time, pause.
+class LiveHead extends ConsumerWidget {
+  const LiveHead({super.key, required this.detail, required this.onLeave});
+  final SessionDetail detail;
+  final VoidCallback onLeave;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const p = Palette.dark;
-    final t = Theme.of(context).textTheme;
-    final s = session;
-    final repo = ref.read(workoutRepoProvider);
-    return Row(
-      children: [
-        const LeaveButton(),
-        Expanded(
-          child: Semantics(
-            button: true,
-            label: 'Workout name ${s.name}. Rename',
-            excludeSemantics: true,
-            child: InkWell(
-              borderRadius: Radii.small,
-              onTap: () async {
-                final name = await promptText(context, title: 'Rename workout', label: 'Name', initial: s.name);
-                if (name != null && context.mounted) {
-                  await guardedWrite(context, () => repo.renameSession(s.id, name));
-                }
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: Space.xs),
-                // Large text shrinks to the height of the row.
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
+    final t = Theme.of(context).textTheme, s = detail.session;
+    final paused = s.status == SessionStatus.paused;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Leave. The workout keeps running.',
+            onPressed: onLeave,
+            icon: const AppIcon(AppGlyph.down),
+          ),
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: '${s.name}. Rename',
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  final name = await promptText(context, title: 'Rename workout', label: 'Name', initial: s.name);
+                  if (name != null && context.mounted) {
+                    await guardedWrite(context, () => ref.read(workoutRepoProvider).renameSession(s.id, name));
+                  }
+                },
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 140),
-                        child: Text(
-                          s.name,
-                          style: t.titleSmall?.copyWith(color: p.onPanel),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      Text(
+                        s.name,
+                        style: t.titleMedium?.copyWith(height: 1.25),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      if (showTime)
-                        SessionClock(
-                          sessionId: s.id,
-                          style: t.bodySmall!.tabular.copyWith(color: p.onPanelSoft),
-                        ),
+                      SessionClock(
+                        sessionId: s.id,
+                        style: t.bodySmall!.weight(FontWeight.w600).tabular,
+                      ),
                     ],
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        PauseButton(session: s),
-      ],
-    );
-  }
-}
-
-/// Leaves the screen. The workout keeps running.
-class LeaveButton extends StatelessWidget {
-  const LeaveButton({super.key});
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Leave screen. The workout keeps running.',
-    onPressed: () => context.canPop() ? context.pop() : context.go('/workout'),
-    icon: Icon(LucideIcons.chevronDown, color: Palette.dark.onPanel),
-  );
-}
-
-class PauseButton extends ConsumerWidget {
-  const PauseButton({super.key, required this.session});
-  final WorkoutSession session;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    const p = Palette.dark;
-    final paused = session.status == SessionStatus.paused;
-    return IconButton(
-      tooltip: paused ? 'Continue workout' : 'Pause workout',
-      style: IconButton.styleFrom(backgroundColor: p.panelRaised, foregroundColor: p.onPanel),
-      onPressed: () => guardedWrite(context, () => ref.read(guideProvider.notifier).setPaused(session.id, !paused)),
-      icon: Icon(paused ? LucideIcons.play : LucideIcons.pause, size: IconSizes.s),
-    );
-  }
-}
-
-/// The top of the live workout (handbook 4.13 and 4.15): the ring clock in
-/// the middle of the loaded bar, the exercise, and one line about the
-/// weight. As the sets scroll up it folds to one slim row with a small ring,
-/// so the clock never leaves the screen and never covers the sets.
-class LiveStageDelegate extends SliverPersistentHeaderDelegate {
-  LiveStageDelegate({required this.detail, required this.top, required this.textScale, required this.size});
-
-  final SessionDetail detail;
-
-  /// Status bar height.
-  final double top;
-  final double textScale;
-  final Size size;
-
-  static const _bar = 56.0;
-  static const _compact = 68.0;
-
-  /// The clock takes under half of the width, and less on a short phone, so
-  /// the sets stay in view.
-  double get ring => (size.width * 0.42).clamp(132.0, 200.0).clamp(0.0, size.height * 0.22);
-
-  double get _scale => textScale.clamp(1.0, 2.0);
-
-  @override
-  double get maxExtent => top + _bar + ring + Space.m + (30 + 26) * _scale + Space.l;
-
-  @override
-  double get minExtent => top + _compact;
-
-  @override
-  bool shouldRebuild(LiveStageDelegate old) => true;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final range = (maxExtent - minExtent).clamp(1.0, double.infinity);
-    final f = (shrinkOffset / range).clamp(0.0, 1.0);
-    return _LiveStage(detail: detail, fold: f, top: top, ring: ring, maxHeight: maxExtent);
-  }
-}
-
-/// What the clock shows now.
-typedef _Now = ({RingPhase phase, String label, String time, String semantic, double? progress});
-
-class _LiveStage extends ConsumerWidget {
-  const _LiveStage({
-    required this.detail,
-    required this.fold,
-    required this.top,
-    required this.ring,
-    required this.maxHeight,
-  });
-
-  final SessionDetail detail;
-
-  /// 0 open, 1 folded.
-  final double fold;
-  final double top;
-  final double ring;
-  final double maxHeight;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    const p = Palette.dark;
-    final g = ref.watch(guideProvider);
-    final focus = focusSet(detail, g, ref.watch(liveDraftProvider));
-    final live = focus == null ? null : watchLiveSet(ref, focus);
-    return ColoredBox(
-      color: p.panel,
-      child: Stack(
-        children: [
-          if (fold < 0.6)
-            Opacity(
-              opacity: (1 - fold / 0.6).clamp(0.0, 1.0),
-              child: ClipRect(
-                child: OverflowBox(
-                  alignment: Alignment.topCenter,
-                  maxHeight: maxHeight,
-                  minHeight: maxHeight,
-                  // Large text can make the open view taller than planned;
-                  // it is clipped while it folds, never an error.
-                  child: SingleChildScrollView(
-                    physics: const NeverScrollableScrollPhysics(),
-                    child: _open(context, ref, g, live),
-                  ),
-                ),
-              ),
-            ),
-          if (fold > 0.4)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: LiveStageDelegate._compact,
-              child: Opacity(
-                opacity: ((fold - 0.4) / 0.6).clamp(0.0, 1.0),
-                child: _folded(context, ref, g, live),
-              ),
-            ),
+          IconButton(
+            tooltip: paused ? 'Continue workout' : 'Pause workout',
+            onPressed: () => guardedWrite(context, () => ref.read(guideProvider.notifier).setPaused(s.id, !paused)),
+            icon: AppIcon(paused ? AppGlyph.play : AppGlyph.pause),
+          ),
         ],
       ),
     );
   }
+}
 
-  _Now _compute(GuideState g, DateTime now) {
-    final s = detail.session;
-    final paused = s.status == SessionStatus.paused;
-    final next = nextSet(detail);
-    if (g.phase == GuidePhase.set) {
-      final view = detail.exercises.where((e) => e.sets.any((x) => x.id == g.setId)).firstOrNull;
-      final set = view?.sets.firstWhere((x) => x.id == g.setId);
-      final el = g.elapsedAt(now);
-      final target = g.targetSec;
-      final left = (target - el).clamp(0, target);
-      final warm = view != null && isWarmupMove(view);
-      return (
-        phase: paused ? RingPhase.paused : (warm ? RingPhase.warmup : RingPhase.set),
-        label: paused ? 'Paused' : (view == null || set == null ? 'Set' : describeSetShort(view, set)),
-        time: fmtClock(Duration(seconds: target > 0 ? left : el)),
-        semantic: target > 0
-            ? 'Set time left ${speakDuration(Duration(seconds: left))}'
-            : 'Set time ${speakDuration(Duration(seconds: el))}',
-        progress: target > 0 ? el / target : null,
-      );
-    }
-    if (s.restStartedAt != null) {
-      final r = restRemaining(restStartedAt: s.restStartedAt, restTargetSec: s.restTargetSec, now: s.pausedAt ?? now)!;
-      final over = r.isNegative || r == Duration.zero;
-      final total = s.restTargetSec ?? 0;
-      return (
-        phase: paused ? RingPhase.paused : RingPhase.rest,
-        label: paused ? 'Paused' : (over ? 'Rest over' : 'Rest'),
-        time: fmtClock(r.abs()),
-        semantic: '${over ? 'Rest over by' : 'Rest left'} ${speakDuration(r.abs())}',
-        progress: total > 0 ? 1 - r.inSeconds / total : null,
-      );
-    }
-    final elapsed = sessionElapsed(
-      startedAt: s.startedAt,
-      endedAt: s.endedAt,
-      pausedAt: s.pausedAt,
-      pausedMs: s.pausedMs,
-      now: now,
-    );
-    return (
-      phase: paused ? RingPhase.paused : RingPhase.ready,
-      // The clock here is the workout's time, so the label names it.
-      // "Ready" over a running clock read as a countdown that had not
-      // started (launch review, 2026-10-10).
-      label: paused ? 'Paused' : (next == null && detail.exercises.isNotEmpty ? 'Done' : 'Workout'),
-      time: fmtClock(elapsed),
-      semantic: 'Elapsed ${speakDuration(elapsed)}',
-      progress: null,
-    );
+/// The clock inside the loaded bar.
+class LiveStage extends ConsumerStatefulWidget {
+  const LiveStage({super.key, required this.detail, required this.live, required this.onTap});
+  final SessionDetail detail;
+
+  /// The set the dials show, or the last one when everything is done.
+  final LiveSet? live;
+
+  /// Opens the plates, for a bar.
+  final VoidCallback? onTap;
+
+  static double heightFor(double screen) => (screen * 0.25).clamp(128.0, 200.0);
+
+  @override
+  ConsumerState<LiveStage> createState() => _LiveStageState();
+}
+
+class _LiveStageState extends ConsumerState<LiveStage> with TickerProviderStateMixin {
+  /// The bar opens to make room for the clock.
+  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 780));
+
+  /// The bar shakes a little when it goes back on the rack.
+  late final _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
+  late final _part = AnimationController(vsync: this);
+  final _face = ValueNotifier<LiveClock?>(null);
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Often enough for the ring to glide, and far cheaper than every frame.
+    _timer = Timer.periodic(const Duration(milliseconds: 125), (_) => _tick());
   }
 
-  String _title(LiveSet? live) => detail.exercises.isEmpty
-      ? 'Add an exercise to start'
-      : live == null
-      ? 'Every set is done'
-      : live.view.exercise.name;
-
-  /// One line under the exercise: in a rest what to change on the bar, else
-  /// the plates that are on it, else what the set aims for.
-  String? _line(GuideState g, LiveSet? live) {
-    if (live == null) {
-      final n = detail.completedSets;
-      return detail.exercises.isEmpty ? null : '$n set${n == 1 ? '' : 's'} in ${detail.workExercises} exercises';
-    }
-    final resting = g.phase != GuidePhase.set && detail.session.restStartedAt != null;
-    final bar = live.bar;
-    if (bar != null) {
-      final done = resting ? lastDoneSet(detail) : null;
-      if (done != null &&
-          done.$2.id != live.set.id &&
-          done.$1.item.id == live.view.item.id &&
-          done.$2.load != null &&
-          done.$2.loadUnit == live.unit) {
-        return changeText(loadBar(done.$2.load!, bar: bar.bar, plates: live.plates), bar);
-      }
-      return barText(bar, live.unit);
-    }
-    if (live.kind.hasPlates) return 'Set the weight to see the plates';
-    final aim = live.showsLoad || live.showsReps ? null : aimFor(live.view, live.set, live.memory);
-    if (aim != null) return resting ? 'Next · $aim' : aim;
-    return equipmentLine(live.equipment);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_open.isDismissed) reduceMotion(context) ? _open.value = 1 : _open.forward();
+    _tick(jump: true);
   }
 
-  Widget _open(BuildContext context, WidgetRef ref, GuideState g, LiveSet? live) {
-    const p = Palette.dark;
-    final t = Theme.of(context).textTheme;
-    final clock = ref.watch(clockProvider);
-    final line = _line(g, live);
-    final plates = live != null && live.kind.hasPlates;
-    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-    Future<void> openPlates() => editPlates(context, ref, live!, detail);
-    return Padding(
-      padding: EdgeInsets.only(top: top, bottom: Space.l),
-      child: Column(
-        children: [
-          SizedBox(
-            height: LiveStageDelegate._bar,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.s),
-              // Between sets the ring itself shows the workout time.
-              child: LiveTopBar(
-                session: detail.session,
-                showTime: g.phase == GuidePhase.set || detail.session.restStartedAt != null,
-              ),
-            ),
-          ),
-          GestureDetector(
+  @override
+  void didUpdateWidget(LiveStage old) {
+    super.didUpdateWidget(old);
+    if (widget.detail.completedSets > old.detail.completedSets && !reduceMotion(context)) _shake.forward(from: 0);
+    _tick();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _open.dispose();
+    _shake.dispose();
+    _part.dispose();
+    _face.dispose();
+    super.dispose();
+  }
+
+  void _tick({bool jump = false}) {
+    if (!mounted) return;
+    final live = widget.live;
+    final now = liveClock(
+      widget.detail,
+      ref.read(guideProvider),
+      next: nextSet(widget.detail) ?? (live == null || live.set.completed ? null : (live.view, live.set)),
+      guided: ref.read(currentSettingsProvider).guideOn,
+      now: ref.read(clockProvider)().toUtc(),
+    );
+    if (now != _face.value) {
+      // Never while the tree is being built: the first face is set before
+      // anything listens, later ones come from the timer.
+      _face.value = now;
+    }
+    if (jump || reduceMotion(context) || (now.part - _part.value).abs() < 0.02) {
+      if (!_part.isAnimating) _part.value = now.part;
+    } else if (!_part.isAnimating) {
+      _part.animateTo(now.part, duration: const Duration(milliseconds: 420), curve: Curves.easeOut);
+    }
+  }
+
+  static const _drop = [0.0, 9.0, -5.0, 3.0, -1.5, 0.0], _tilt = [0.0, 0.7, -0.5, 0.3, -0.1, 0.0];
+
+  static double _along(List<double> k, double t) {
+    final x = t * (k.length - 1), i = math.min(x.floor(), k.length - 2);
+    return k[i] + (k[i + 1] - k[i]) * Curves.easeOut.transform(x - i);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme, p = context.pal, live = widget.live;
+    final screen = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical;
+    final height = LiveStage.heightFor(screen);
+    final clock = t.displayLarge!.sized((screen * 0.052).clamp(32.0, 42.0), em: -0.04, height: 1.05).tabular;
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // The picture is 390 × 168 and keeps its shape.
+          final k = math.min(box.maxWidth / 390, height / 168);
+          return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: plates ? openPlates : null,
-            child: SizedBox(
-              height: ring,
-              width: double.infinity,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  if (live != null && live.kind != LoadKind.none)
-                    LoadedBar(
-                      kind: live.kind,
-                      unit: live.unit,
-                      load: live.bar ?? emptyBar(ref, live),
-                      weight: live.load,
-                      effort: live.effort,
-                      gap: ring + Space.xs,
-                      height: ring * 0.84,
-                    ),
-                  Ticker1s(
-                    builder: (context) {
-                      final now = _compute(g, clock().toUtc());
-                      return RingClock(
-                        phase: now.phase,
-                        done: detail.completedSets,
-                        total: detail.totalSets,
-                        current: g.phase == GuidePhase.set || detail.session.restStartedAt != null
-                            ? detail.completedSets
-                            : null,
-                        progress: now.progress,
-                        time: now.time,
-                        label: now.label,
-                        semantic: now.semantic,
-                        size: ring,
-                      );
-                    },
-                  ),
-                ],
+            onTap: widget.onTap,
+            child: Center(
+              child: SizedBox(
+                width: 390 * k,
+                height: 168 * k,
+                child: AnimatedBuilder(
+                  animation: _open,
+                  builder: (context, _) {
+                    final u = Curves.easeOutQuart.transform(((_open.value * 780 - 160) / 620).clamp(0.0, 1.0));
+                    final inside = (u * 2 - 1).clamp(0.0, 1.0);
+                    return Stack(
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (live != null)
+                          AnimatedBuilder(
+                            animation: _shake,
+                            builder: (_, child) => Transform.translate(
+                              offset: Offset(0, _along(_drop, _shake.value) * k),
+                              child: Transform.rotate(
+                                angle: _along(_tilt, _shake.value) * math.pi / 180,
+                                child: child,
+                              ),
+                            ),
+                            child: RepaintBoundary(child: _kit(live, k, u, p, t)),
+                          ),
+                        if (inside > 0) ...[
+                          Opacity(
+                            opacity: inside,
+                            child: ClockRings(
+                              done: [
+                                for (final e in widget.detail.exercises)
+                                  for (final s in e.sets)
+                                    if (s.completed || !e.item.skipped) s.completed,
+                              ],
+                              part: _part,
+                              scale: k,
+                            ),
+                          ),
+                          Opacity(
+                            opacity: inside,
+                            child: ValueListenableBuilder(
+                              valueListenable: _face,
+                              builder: (_, f, _) => Semantics(
+                                label: f?.spoken,
+                                excludeSemantics: true,
+                                child: SizedBox(
+                                  width: 112 * k,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          f?.label ?? '',
+                                          style: t.labelSmall!
+                                              .weight(FontWeight.w600)
+                                              .sized(13, height: 1.45)
+                                              .copyWith(color: p.ink),
+                                          textScaler: TextScaler.noScaling,
+                                        ),
+                                        Text(f?.time ?? '', style: clock, textScaler: TextScaler.noScaling),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _kit(LiveSet live, double k, double open, Palette p, TextTheme t) {
+    if (live.kind != LoadKind.none) {
+      return LoadedBar(
+        kind: live.kind,
+        unit: live.unit,
+        load: live.bar ?? emptyBarOf(ref.watch(currentSettingsProvider), live),
+        weight: live.load,
+        effort: live.effort,
+        gap: 172 * k * open,
+        height: 168 * k,
+      );
+    }
+    // No kit to draw: what was done last time, and what to beat.
+    final i = live.view.sets.where((x) => x.setType != SetType.warmup).toList().indexWhere((x) => x.id == live.set.id);
+    final last = live.memory?.last ?? const [];
+    final before = i < 0 || last.isEmpty ? null : last[math.min(i, last.length - 1)].reps;
+    final now = live.showsReps ? live.reps : null;
+    if (now == null && before == null) return const SizedBox.shrink();
+    Widget side(String value, String label) => SizedBox(
+      width: 100 * k,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: t.headlineSmall!.sized(30 * k, em: -1 / 30, height: 1.1).tabular,
+            textScaler: TextScaler.noScaling,
           ),
-          const SizedBox(height: Space.m),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.l),
-            child: Semantics(
-              liveRegion: true,
-              container: true,
+          Text(label, style: t.bodySmall!.sized(13 * k, height: 1.3), textScaler: TextScaler.noScaling),
+        ],
+      ),
+    );
+    return Opacity(
+      opacity: open,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          side(before == null ? '–' : '$before', 'last time'),
+          side(now == null ? '–' : '$now', before == null ? 'to do' : 'to beat'),
+        ],
+      ),
+    );
+  }
+}
+
+/// The exercise, and one line about the weight: the plates on each side, or
+/// the kit. A tap opens the plates or the guide.
+class LiveTitle extends StatelessWidget {
+  const LiveTitle({super.key, required this.name, required this.line, required this.onTap});
+  final String name;
+  final String? line;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            header: true,
+            liveRegion: true,
+            // The name comes in from the side when another exercise is next.
+            child: AnimatedSwitcher(
+              duration: motionOf(context, const Duration(milliseconds: 300)),
+              reverseDuration: Duration.zero,
+              transitionBuilder: (child, a) => FadeTransition(
+                opacity: a,
+                child: AnimatedBuilder(
+                  animation: a,
+                  child: child,
+                  builder: (_, child) => Transform.translate(
+                    offset: Offset(30 * (1 - Curves.easeOutCubic.transform(a.value)), 0),
+                    child: child,
+                  ),
+                ),
+              ),
               child: Text(
-                _title(live),
-                style: t.titleLarge?.copyWith(color: p.onPanel),
+                name,
+                key: ValueKey(name),
+                style: t.titleLarge,
                 textAlign: TextAlign.center,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
-          SizedBox(
-            height: 26 * scale,
-            child: line == null
-                ? null
-                : Semantics(
-                    button: plates,
-                    label: plates ? '$line. Change plates' : line,
-                    excludeSemantics: true,
-                    onTap: plates ? openPlates : null,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: plates ? openPlates : null,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Space.l),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                line,
-                                style: t.bodyMedium?.tabular.copyWith(color: p.onPanelSoft),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (plates) Icon(LucideIcons.chevronRight, size: 16, color: p.onPanelSoft),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
+          if (line case final line?)
+            Pressable(
+              onTap: onTap,
+              label: line,
+              scale: 1,
+              dim: 0.55,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 36),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(line, style: t.bodySmall, textAlign: TextAlign.center),
+                ),
+              ),
+            ),
         ],
-      ),
-    );
-  }
-
-  Widget _folded(BuildContext context, WidgetRef ref, GuideState g, LiveSet? live) {
-    const p = Palette.dark;
-    final t = Theme.of(context).textTheme;
-    final clock = ref.watch(clockProvider);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.s),
-      child: Ticker1s(
-        builder: (context) {
-          final now = _compute(g, clock().toUtc());
-          return Row(
-            children: [
-              const LeaveButton(),
-              ExcludeSemantics(
-                child: RingClock(
-                  phase: now.phase,
-                  done: detail.completedSets,
-                  total: detail.totalSets,
-                  current: detail.completedSets,
-                  progress: now.progress,
-                  time: '',
-                  label: '',
-                  semantic: '',
-                  size: 48,
-                  showText: false,
-                ),
-              ),
-              const SizedBox(width: Space.m),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(now.time, style: t.titleLarge!.tabular.copyWith(color: p.onPanel, height: 1.1)),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 240),
-                        child: Text(
-                          '${now.label} · ${_title(live)}',
-                          style: t.bodySmall?.copyWith(color: p.onPanelSoft),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              PauseButton(session: detail.session),
-            ],
-          );
-        },
       ),
     );
   }
 }
 
 /// The bar with nothing on it, while the weight is not known.
-BarLoad? emptyBar(WidgetRef ref, LiveSet live) {
+BarLoad? emptyBarOf(AppSettings settings, LiveSet live) {
   if (!live.kind.hasPlates) return null;
-  final bar = ref.watch(currentSettingsProvider).barFor(live.kind, live.unit);
+  final bar = settings.barFor(live.kind, live.unit);
   return BarLoad(bar: bar, perSide: const [], total: bar, missing: 0);
 }
 
-/// Kit as one short line, or null when there is nothing to say.
-String? equipmentLine(String? equipment) {
-  if (equipment == null || equipment.isEmpty || equipment == 'other') return null;
-  return '${equipment[0].toUpperCase()}${equipment.substring(1)}';
+/// One line about the kit: "Each side 15 + 1.25", "Set the pin".
+String kitLine(LiveSet live, AppSettings settings) {
+  final kit = live.equipment?.trim() ?? '';
+  return switch (live.kind) {
+    LoadKind.barbell || LoadKind.ezBar => barText(live.bar ?? emptyBarOf(settings, live)!, live.unit),
+    LoadKind.dumbbell => kit.toLowerCase().startsWith('dumbbells') ? 'One dumbbell in each hand' : 'One dumbbell',
+    LoadKind.stack => 'Set the pin',
+    LoadKind.none when live.set.setType == SetType.warmup => 'Warm-up',
+    LoadKind.none when kit.isEmpty || kit == 'other' => 'How to do it',
+    LoadKind.none => '${kit[0].toUpperCase()}${kit.substring(1)}',
+  };
 }
+
+/// "47.5 kg × 8", "12 reps", "40 s", or a dash.
+String setLine(SetEntryLine v) {
+  if (v.sec case final sec?) return sec < 60 ? '$sec s' : fmtClock(Duration(seconds: sec));
+  final load = v.load, reps = v.reps;
+  if (load != null && load > 0) {
+    return [fmtWithUnit(load, v.unit, maxDecimals: 2), if (reps != null) '$reps'].join(' × ');
+  }
+  return reps == null ? '–' : '$reps rep${reps == 1 ? '' : 's'}';
+}
+
+/// The values one line of the ledger shows.
+typedef SetEntryLine = ({double? load, String? unit, int? reps, int? sec});

@@ -1,58 +1,63 @@
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/core/palette.dart';
 import 'package:reparc/core/theme.dart';
 import 'package:reparc/data/database.dart';
-import 'package:reparc/data/workout_repository.dart';
-import 'package:reparc/domain/analytics.dart';
+import 'package:reparc/data/models.dart';
+import 'package:reparc/features/workout/live_end.dart';
 import 'package:reparc/features/workout/record_moment.dart';
 
-import 'helpers.dart';
-
 void main() {
-  testWidgets('the PR moment names the lift and the new best', (tester) async {
-    final db = memoryDb();
-    final clock = FakeClock(DateTime(2026, 3, 2, 18));
-    final w = WorkoutRepository(db, clock.call);
-    late List<PersonalRecord> records;
-    await tester.runAsync(() async {
-      final bench = await w.createExercise(name: 'Bench press');
-      for (final load in [80.0, 82.5]) {
-        final s = await w.startSession();
-        final se = await w.addSessionExercise(s, bench);
-        final set = await w.addSet(se);
-        await w.updateSet(
-          set,
-          SetEntriesCompanion(load: Value(load), loadUnit: const Value('kg'), reps: const Value(6)),
-        );
-        await w.setCompleted(set, true);
-        await w.end(s, finished: true);
-        clock.advance(const Duration(days: 2));
-      }
-      final all = await w.completedSets();
-      final latest = all.map((r) => r.session).reduce((a, b) => a.startedAt.isAfter(b.startedAt) ? a : b);
-      records = newRecordsIn(latest.id, all);
-      await db.close();
-    });
-    expect(recordLine(records.single), 'New best: Bench press 82.5 kg × 6');
+  SetEntry set({double? load, int? reps, SetType type = SetType.working, bool done = true}) => SetEntry(
+    id: '$load $reps $type',
+    sessionExerciseId: 'e',
+    position: 0,
+    setType: type,
+    load: load,
+    loadUnit: load == null ? null : 'kg',
+    reps: reps,
+    completed: done,
+    createdAt: DateTime(2026),
+    updatedAt: DateTime(2026),
+  );
 
+  test('the best set of a lift, in words', () {
+    expect(
+      bestSetText([
+        set(load: 60, reps: 8, type: SetType.warmup),
+        set(load: 80, reps: 6),
+        set(load: 82.5, reps: 5),
+        set(load: 82.5, reps: 6),
+        set(load: 90, reps: 1, done: false),
+      ]),
+      '82.5 kg × 6',
+    );
+    expect(bestSetText([set(reps: 12), set(reps: 15)]), '15 reps');
+    expect(bestSetText([]), '—');
+    expect(bestLine((name: 'Bench press', text: '82.5 kg × 6')), 'New best: Bench press 82.5 kg × 6');
+  });
+
+  testWidgets('the card shows only the lifts, nothing else about the person', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildTheme(Palette.light),
         home: Builder(
-          builder: (context) =>
-              TextButton(onPressed: () => showRecordMoment(context, records), child: const Text('go')),
+          builder: (context) => TextButton(
+            onPressed: () => showBestCard(context, [
+              (name: 'Bench press', text: '82.5 kg × 6'),
+              (name: 'Back squat', text: '110 kg × 5'),
+            ]),
+            child: const Text('go'),
+          ),
         ),
       ),
     );
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
-    expect(find.text('NEW BEST'), findsOneWidget);
-    expect(find.text('Bench press'), findsOneWidget);
+    expect(find.text('2 new bests'), findsOneWidget);
     expect(find.text('82.5 kg × 6'), findsOneWidget);
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    expect(find.text('NEW BEST'), findsNothing);
+    expect(find.text('Back squat'), findsOneWidget);
+    expect(find.text('Share picture'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

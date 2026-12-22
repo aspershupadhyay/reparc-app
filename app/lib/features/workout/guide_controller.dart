@@ -82,8 +82,10 @@ SetEntriesCompanion shownValues(SetHint v) => SetEntriesCompanion(
 }
 
 /// True for a set that is done for a time, such as a plank, not for reps.
+/// The measured time of a finished set does not make it one: its reps are
+/// only not known yet.
 bool isTimedSet(SetEntry s) =>
-    s.setType == SetType.timed || ((s.targetSec != null || s.durationSec != null) && s.reps == null);
+    s.setType == SetType.timed || (s.reps == null && (s.targetSec != null || (s.durationSec != null && !s.completed)));
 
 /// True when every set of the exercise is a warm-up: a warm-up move, not
 /// the lighter ramp-up sets of a main lift.
@@ -189,7 +191,7 @@ class GuideController extends Notifier<GuideState> {
   /// rest" becomes "Set done"), so a tap that lands just after was meant for
   /// the old button and is ignored (launch review, 2026-10-10).
   DateTime? _changedAt;
-  static const tapGuard = Duration(milliseconds: 1500);
+  static const tapGuard = Duration(milliseconds: 700);
   bool get _justChanged => _changedAt != null && _now.difference(_changedAt!) < tapGuard;
 
   WorkoutRepository get _repo => ref.read(workoutRepoProvider);
@@ -410,10 +412,23 @@ class GuideController extends Notifier<GuideState> {
     return true;
   }
 
-  /// Gives the set being done more time.
-  void addTime(int seconds) {
-    if (state.phase == GuidePhase.set && state.targetSec > 0) {
-      state = state.copyWith(targetSec: state.targetSec + seconds);
+  /// Another exercise is next, or the running set is gone. A set that was
+  /// running gives way to the first set of what is next.
+  Future<void> orderChanged() async {
+    if (state.phase != GuidePhase.set) return;
+    final d = await _loadLive(), next = d == null ? null : nextSet(d);
+    if (next?.$2.id == state.setId) return;
+    if (next == null) {
+      state = const GuideState();
+      return;
+    }
+    await startSet();
+  }
+
+  /// Changes how long the timed set being done lasts.
+  void setTime(String setId, int seconds) {
+    if (state.phase == GuidePhase.set && state.setId == setId && state.targetSec > 0) {
+      state = state.copyWith(targetSec: seconds);
     }
   }
 

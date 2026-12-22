@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../core/flood.dart';
 import '../core/motion.dart';
 
 /// Opens the new light or dark look as a circle from the control that was
@@ -80,43 +81,8 @@ class LookRevealState extends State<LookReveal> with SingleTickerProviderStateMi
       RepaintBoundary(key: _key, child: widget.child),
       if (_old case final image?)
         Positioned.fill(
-          child: AbsorbPointer(child: CustomPaint(painter: _HolePainter(image, _c, _from))),
+          child: AbsorbPointer(child: CustomPaint(painter: HolePainter(image, _c, _from, Curves.easeInOutCubic))),
         ),
     ],
   );
-}
-
-class _HolePainter extends CustomPainter {
-  _HolePainter(this.image, this.t, this.from) : super(repaint: t);
-  final ui.Image image;
-  final Animation<double> t;
-  final Offset from;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final far = [
-      Offset.zero,
-      size.topRight(Offset.zero),
-      size.bottomLeft(Offset.zero),
-      size.bottomRight(Offset.zero),
-    ].map((c) => (c - from).distance).reduce(math.max);
-    final r = far * Curves.easeInOutCubic.transform(t.value);
-    canvas.save();
-    canvas.clipPath(
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(Offset.zero & size)
-        ..addOval(Rect.fromCircle(center: from, radius: r)),
-    );
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      Offset.zero & size,
-      Paint()..filterQuality = FilterQuality.medium,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_HolePainter o) => o.image != image || o.from != from;
 }

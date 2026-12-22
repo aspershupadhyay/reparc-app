@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/flood.dart';
 import '../core/palette.dart';
 import '../core/theme.dart';
 import '../data/providers.dart';
@@ -37,7 +38,16 @@ class ReparcApp extends ConsumerWidget {
       routerConfig: router,
       scrollBehavior: const _IosScroll(),
       builder: (context, child) {
-        final page = LookReveal(child: _DismissKeyboard(child: child ?? const SizedBox.shrink()));
+        final page = AnnotatedRegion(
+          value: barsOn(context.pal),
+          child: LookReveal(
+            child: Listener(
+              onPointerDown: LastTouch.down,
+              behavior: HitTestBehavior.translucent,
+              child: _DismissKeyboard(child: child ?? const SizedBox.shrink()),
+            ),
+          ),
+        );
         return intro ? IntroGate(child: page) : page;
       },
     );
