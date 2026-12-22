@@ -2,7 +2,7 @@
 title: Production readiness and app updates
 status: proposed
 owner: engineering-and-release
-updated: 2026-10-05
+updated: 2026-12-22
 ---
 
 # Section 17: Production readiness and app updates
@@ -40,7 +40,7 @@ An Android app installed from a downloaded APK does not qualify for Google Play 
 
 ## 17.3 Update experience
 
-Put update controls in **Me → Settings → App updates**.
+Put update controls in **Me → App updates**.
 
 Show:
 
@@ -217,7 +217,7 @@ The release owner must confirm the current Apple and Google requirements before 
 
 The app keeps `SCHEDULE_EXACT_ALARM` (decided 2026-10-10). Android's guide says apps that need precisely timed, user-facing actions and are not alarm, timer, or calendar apps should use `SCHEDULE_EXACT_ALARM`, which the user grants in Android settings. `USE_EXACT_ALARM`, which Play restricts, is not used. RepArc uses it only for the rest and set cues of a guided workout on the lock screen. Without it, those cues can come late, and only the start and end cues are set (handbook 4.13). The launch review called this a risk. Check the current Play policy page before the first upload.
 
-### Play Console answers (draft, from the code on 2026-10-10)
+### Play Console answers (draft, from the code on 2026-10-10; health rows on 2026-12-22)
 
 Check each answer against the app before submitting. If a data flow changes, update these, `site/privacy.html`, and Me → Privacy together.
 
@@ -234,23 +234,27 @@ Check each answer against the app before submitting. If a data flow changes, upd
 
 | Permission | Feature | Reason to enter |
 |---|---|---|
-| `READ_STEPS` | Me → Health apps → Steps | Shows the user's daily steps next to their workouts and meals. |
+| `READ_STEPS` | Me → Health → Steps | Shows the user's daily steps next to their workouts and meals. |
 | `READ_ACTIVE_CALORIES_BURNED` | Active energy | Shows energy burned next to energy eaten. |
-| `READ_DISTANCE` | Me → Health apps → Distance | Shows how far the user walked and ran each day, next to their steps. |
+| `READ_DISTANCE` | Me → Health → Distance | Shows how far the user walked and ran each day, next to their steps. |
 | `READ_WEIGHT` | Body weight | Shows body weight in the user's progress charts. |
+| `READ_SLEEP` | Analytics → Sleep, and readiness | Shows how long and how regularly the user sleeps, and compares it with the advised length. |
+| `READ_RESTING_HEART_RATE` | Analytics → Heart, and readiness | Compares this week with the user's own normal, and estimates cardio fitness. |
+| `READ_HEART_RATE_VARIABILITY` | Analytics → Heart, and readiness | Compares this week with the user's own normal, to advise a normal or an easy training day. |
+| `READ_HEART_RATE` | Analytics → Heart, and a finished run, walk, or ride | Shows time in heart rate zones during the user's own workouts. |
 | `WRITE_EXERCISE` | Save workouts to Health Connect | Saves finished workouts so the user's other health apps see them. |
 | `WRITE_NUTRITION` | Save meals to Health Connect | Saves eaten meals so the user's other health apps see them. |
 
-Each is asked for only when the user switches that feature on. Health data is not sent to any server, not used for ads, and not sold.
+The read types are asked for only when the user taps the row on the page after setup, a switch in Me → Health, or **Connect** in Analytics. The write types are asked for only in Me → Health. Health data is not sent to a server of ours, not used for ads, and not sold. Sleep and heart data never go to an AI connection. **To confirm (owner):** the four new read permissions (D-041) need a new declaration in the Play Console, and the privacy policy must be published with them before the release.
 
 **Location and the location foreground service (from 0.5.0, D-037):**
 
 - `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`, asked "while using the app" when the user starts the first run, walk, or ride. No `ACCESS_BACKGROUND_LOCATION`.
 - `FOREGROUND_SERVICE_LOCATION`: Play Console → App content → Foreground service permissions. Use: "The user starts recording a run, walk, or ride. GPS measures distance, pace, and the route while the screen is off. A notification shows the whole time; the user stops it with Pause or Finish." Play asks for a short video of the flow. **Owner:** record it on a phone (start Run, lock the screen, show the notification, finish).
-- Data safety: precise location stays on the phone, so it is not "collected". Map tile requests show MapTiler the map area on screen (approximate location) when a build has a key. **To confirm (owner):** whether to declare "Approximate location: collected, for app functionality, processed ephemerally", or ship the Play build without map tiles.
+- Data safety: precise location stays on the phone, so it is not "collected". Map tile requests show MapTiler the map area on screen (approximate location) when a build has a key and the user taps **Show map**. **To confirm (owner):** whether to declare "Approximate location: collected, for app functionality, processed ephemerally", or ship the Play build without map tiles.
 - The activity recognition plugin's `FOREGROUND_SERVICE_HEALTH` permission and service are removed from the merged manifest (`tools:node="remove"`), so no health foreground-service declaration is needed.
 
-**Physical activity (`ACTIVITY_RECOGNITION`):** asked for only when the user turns on Me → Health apps → Live steps (from 0.4.17). The phone's step sensor counts steps while RepArc is open, on top of the Health Connect total. Nothing is stored or sent. Data safety stays **No collection** for this, because nothing leaves the phone. From 0.5.0 the same permission also lets activity recognition hold Live steps in a vehicle.
+**Physical activity (`ACTIVITY_RECOGNITION`):** asked for when the user turns on Me → Health → Live steps (from 0.4.17), or starts a run or walk (from 0.5.0, to count steps next to GPS). The phone's step sensor counts steps while RepArc is open, on top of the Health Connect total. Nothing is stored or sent. Data safety stays **No collection** for this, because nothing leaves the phone. From 0.5.0 the same permission also lets activity recognition hold Live steps in a vehicle.
 
 **Content rating and audience:** fitness, no user-generated content shared with others, no ads, no purchases. Target 18+ (16+ at the youngest), as the launch review proposes. **To confirm (owner).**
 

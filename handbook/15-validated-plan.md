@@ -2,7 +2,7 @@
 title: Validated plan and prototype decisions
 status: proposed
 owner: product-and-engineering
-updated: 2026-10-06
+updated: 2026-12-22
 ---
 
 # Section 16: Validated plan and prototype decisions
@@ -46,11 +46,11 @@ During Stage A, compare at least three direct alternatives. Record who they serv
 
 Use five main tabs in this order:
 
-1. **Home:** Today summary, next action, and quick links.
-2. **Workout:** Exercise library, plans, workout history, and live logging.
-3. **Meal:** Meal plan, food entry, and meal history.
+1. **Home:** The week, the next workout, and today in three lines.
+2. **Workout:** Plan, exercises, history, and live logging.
+3. **Meal:** The day's plate, food entry, and meal plans.
 4. **Analytics:** Progress from saved user records.
-5. **Me:** Account, sync, health, AI and MCP connections, privacy, export, deletion, and support.
+5. **Me:** The body, the plan, the gym, food, look, health and AI connections, privacy, export, deletion, and support.
 
 This map follows the user's latest instruction. Keep these five labels consistent in designs, code, screenshots, and help text. Do not put Meal or Workout under an Activity tab.
 
@@ -63,7 +63,7 @@ The user supplied both reference images. The handbook stores copies here:
 - [Meal planner UI reference](references/meal-ui-reference.png)
 - [Workout UI reference](references/workout-ui-reference.png)
 
-Use the first image to guide Meal screen hierarchy and layout. Use the second image to guide Workout screen hierarchy and visual energy. Use the same app theme, tokens, and font on both screens. Do not treat sample values, names, people, logos, or promotional marks as product content. The images are design references, not evidence of user needs or permission to reuse third-party assets.
+Use the first image to guide Meal screen hierarchy. Use the second image to guide Workout screen hierarchy. The colours and shapes of both screens come from the Chalk look (D-040), not from the images. Use the same app theme, tokens, and font on both screens. Do not treat sample values, names, people, logos, or promotional marks as product content. The images are design references, not evidence of user needs or permission to reuse third-party assets.
 
 ## 16.5 Recommended first release
 
@@ -82,7 +82,7 @@ Build a private beta with these features:
 
 Keep core logging usable without sign-in or network access. Do not add cloud sync, remote MCP, BYOK calls, a commercial food database, social features, or company product analytics to this beta.
 
-HealthKit and Health Connect remain planned product capabilities. First complete their technical and policy spike. Add them in a later release when the supported data types, user benefit, platform targets, and package are clear. Ask before each data type. The operating system can group requested data types in one sheet. Show each requested type before opening that sheet. Manual logging must keep working when the user declines.
+HealthKit and Health Connect are built (D-020, D-041; Section 9). Their check on real phones is still open. The app asks after setup, on one page that names the data, and never by itself. The operating system can group requested data types in one sheet. Manual logging must keep working when the user declines.
 
 ## 16.6 Verified technology direction
 
@@ -130,13 +130,13 @@ For early experiments, use a user-selected export or share action. Do not send r
 
 ## 16.8 Visual and motion plan
 
-Keep one theme across all five tabs. Use SF Pro on iPhone and Inter elsewhere (D-023), one reviewed Lucide icon family, and shared color, spacing, type, and radius tokens. The Meal and Workout references guide composition, not separate themes.
+Keep one theme across all five tabs: the Chalk look (D-040). Use Inter on every phone, the app's own icons with a reviewed Lucide set, and shared color, spacing, type, and radius tokens (3.7 to 3.11). The accepted prototype is in [reviews/2026-12-22-chalk-prototype](reviews/2026-12-22-chalk-prototype/README.md). The Meal and Workout references guide composition, not separate themes.
 
 Build these states for every important screen: first use, loading, saved, save failure, offline, empty, disabled, and permission unavailable. State must be clear without color or animation.
 
 Use motion to show where a screen came from, confirm a saved action, and explain a value change. Use short tab transitions, a clear set-complete response, a quiet saved-meal insert, and a one-time chart update. Keep timers accurate without relying on animation. Do not block input for an effect. Respect the device's reduced-motion setting. Use haptics only for meaningful actions and follow system settings.
 
-The five-tab navigation must retain visible labels and accessible names. Keep each touch target at least 48 logical pixels unless platform review requires more. Check large text, one-handed workout use, VoiceOver, TalkBack, and contrast in rendered screens. The handbook's color ratios are calculated for the listed pairings; verify actual components after implementation.
+The five-tab navigation must retain visible labels and accessible names. Keep each touch target at least 48 logical pixels unless platform review requires more. Check large text, one-handed workout use, VoiceOver, TalkBack, and contrast in rendered screens. The color ratios in the tests are calculated; verify actual components on a phone.
 
 Do not call the interface “amazing” or “fast” as a verified result until people use it and the team measures a release build.
 
@@ -188,7 +188,7 @@ Do not call the interface “amazing” or “fast” as a verified result until
 
 ## 16.10 Decisions and status
 
-**Accepted from the user's instruction:** Five tabs named Home, Workout, Meal, Analytics, and Me. Workout owns exercise browsing, plans, history, and set logging. Me owns AI and MCP connection controls. The two supplied images are the Meal and Workout layout references. Use one shared theme. Include optional HealthKit and Health Connect access after the health-data stage passes.
+**Accepted from the user's instruction:** Five tabs named Home, Workout, Meal, Analytics, and Me. Workout owns exercise browsing, plans, history, and set logging. Me owns AI and MCP connection controls. The two supplied images are the Meal and Workout layout references. Use one shared theme, the Chalk look (D-040). Optional HealthKit and Health Connect access, with sleep and heart data (D-041).
 
 **Proposed:** Flutter as the mobile baseline; Riverpod, go_router, Drift, and secure storage as candidates; local-first core; delayed cloud and AI service work.
 
@@ -214,7 +214,7 @@ A current package page does not prove compatibility, security, accessibility, or
 
 ## 16.13 Build progress
 
-Updated 2026-10-06. This records what exists in code. It is not evidence of device quality.
+Updated 2026-12-22. This records what exists in code, oldest first. It is not evidence of device quality. An older entry can describe a screen that a later entry replaced; the last entry is the current app.
 
 **Built in `app/` (local-first, no network code):**
 
@@ -306,6 +306,21 @@ Updated 2026-10-06. This records what exists in code. It is not evidence of devi
 
 **Painted gym model, baked (2026-10-12, owner request):** The painting is now baked into three 2048 px textures on the body's own UV layout (paint, relief from the paint, and muscle parts snapped to the painted muscle edges), so the red highlight follows the painted muscle, the `.glb` carries the painting (7.8 MB; checked in a stock three.js glTF viewer with a bent arm), and the page dropped from 12.4 MB to 2.7 MB. Areas no painting sees (sides of the chest, armpits, inner thighs) get diffused paint with fibre strokes along each muscle; a second painting would cover them properly (a measured 21 % → 7 % of the surface poorly seen), but Weave refused the run: the 2 free model runs are used. Phone work: a mobile viewport tag (the page had none, so phones laid it out at 980 px), a pixel-ratio cap and smaller shadow map on phones, adaptive quality, and a wider portrait view. Hex dumbbells with knurled handles replace the plain ones. Checked: all 26 form checks pass; Pixel 7 emulation lays out with no horizontal scroll; the mesh builds in about 470 ms with the CPU slowed 4×. **Not checked:** frame rate on a real phone (the cloud browser draws in software).
 
+**Chalk (2026-12-22, owner request, D-039 to D-042):** The owner accepted a working prototype and asked for it to be built. In code; not released.
+
+- **Look:** new palette, type scale, motion, icons, tab bar, and shared parts for all five tabs, in light and dark (3.7 to 3.11).
+- **Setup:** seven questions with a loading bar, one access page, and the finished plan (3.15).
+- **Workout:** Plan, Exercises, and History; a new exercise page; the live workout with a loaded bar and dials; the plate calculator; extra work for up to two areas (Section 4).
+- **Runs, walks, and rides:** a new recording screen and activity page, with best efforts, predicted times, heart rate zones, and energy (4.14).
+- **Meal:** a plate of food, a new Add food sheet, and a nutrients page (Section 5).
+- **Analytics:** six views, readiness without a score, and a page for each method (Section 6).
+- **Health:** sleep, heart rate, resting heart rate, and heart rate variability (Section 9).
+- **Data:** schema v9 (7.5).
+
+**Checked (2026-12-22, commit `c1eedcc`):** 20 test files were run on Linux: 334 tests pass and 7 fail. Four are in `activity_flow_test.dart` and still look for the old Run, Walk, and Ride buttons. Three are in `me_screens_test.dart`: a null error in Flutter's accessibility tree while a plan sheet or the plan builder is open. Find its cause before a release, because it can also happen on a phone with a screen reader. The other test files were not run for this entry.
+
+**Not checked:** a real phone, the Android and iPhone builds with the new native code, a real watch, TalkBack, VoiceOver, large text on a device, frame rate, battery use, and a review by a coach, a dietitian, or a health professional.
+
 ## 16.12 AI context
 
 - **Purpose:** Give every contributor the current, evidence-based build order.
@@ -315,6 +330,7 @@ Updated 2026-10-06. This records what exists in code. It is not evidence of devi
 - **Stack:** Use the dated candidates in Section 11. Re-check them before adding dependencies.
 - **Sign-in:** Identity does not equal backup.
 - **AI:** A BYOK key is not access to app records. Remote MCP needs an approved route to records.
-- **Health:** Ask only for a named data type when the related feature needs it.
+- **Health:** Ask on one page after setup, in Me, or with **Connect** in Analytics. Name the data first.
+- **Look:** Chalk (D-040).
 - **Motion:** Use shared motion rules. Respect reduced motion. Never delay logging.
 - **Do not:** Build cloud services before approval, claim a test without evidence, or silently change the accepted five-tab map.

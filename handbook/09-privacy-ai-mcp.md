@@ -2,7 +2,7 @@
 title: Privacy, AI, MCP, and BYOK
 status: active
 owner: product-and-security
-updated: 2026-10-06
+updated: 2026-12-22
 ---
 
 # Section 10: Privacy, AI, MCP, and BYOK
@@ -32,7 +32,7 @@ A provider key does not grant access to app records. A local key can let an app 
 
 A remote MCP server cannot read records that exist only in the phone's local database. It needs a server-side copy, an online relay, or a direct local connection supported by the AI client and phone operating system. Do not assume that a desktop or cloud AI can reach a phone-local MCP server.
 
-The owner approved MCP access on 2026-10-06 (D-018). There is no Reparc server. The gateway runs in the user's own Vercel account, keeps no records, and forwards each tool call to the phone while the user keeps online access on. Records are never sent in the background or on a schedule.
+The owner approved MCP access on 2026-10-06 (D-018). There is no Reparc server. The gateway runs in the user's own Vercel account and forwards each tool call to the phone while the user keeps online access on. It stores no workout, meal, or body records. Calls and answers pass through it sealed and expire within a minute. It keeps a log of the last 50 requests for up to 7 days: the time, the AI app, the tool, and how it ended, never the question's details or the answer (`gateway/src/relay.ts`). Records are never sent in the background or on a schedule.
 
 ## 10.4 First MCP tools
 
@@ -48,7 +48,7 @@ Built tools also include library search, plans, health summary, and two proposal
 ## 10.5 MCP access controls
 
 - Require the user to set up the connection.
-- Let the user select Meal, Gym, and health data separately.
+- Let the user select Meal, Gym, and health data separately. Health data here means steps, distance, active energy, and body weight. Sleep and heart data are never available to an AI tool (D-041).
 - Use OAuth for remote access where supported.
 - Use narrow access scopes.
 - Use short-lived access tokens.
@@ -97,7 +97,7 @@ If BYOK is added:
 - **Status display:** Show provider, data scopes, connection status, and revoke action.
 - **Built:** Wi-Fi MCP server and the owner's own gateway (D-018). Access windows of 15 minutes to 2 hours. No background access.
 - **Writes:** Proposals only; the user approves each one (D-019).
-- **Consent:** Separate access for Meal, Gym, and health data.
+- **Consent:** Separate access for Meal, Gym, and health data. Never sleep or heart data (D-041).
 - **Security:** OAuth, narrow scopes, expiry, revocation, per-user checks.
 - **Truth:** Keep source, date range, missing values, and estimates visible.
 - **Never:** Claim every AI app is compatible or that remote data stays on-device.
@@ -107,7 +107,7 @@ If BYOK is added:
 
 D-027. A route that needs no connection, next to the Wi-Fi and gateway routes (D-018).
 
-1. Me → AI connections → Share a file or import a plan: the user turns Workouts, Meals, and Body data on or off, then taps **Export for AI**. Only the chosen data is in the file. Units and app settings that are not personal stay in.
+1. Me → AI connections → Share a file or import a plan: the user turns on Workouts, Meals, Body and goals, or Runs, walks, and rides (off by default), then taps **Export for AI**. **Body and goals** holds the profile, targets, body weight, and the daily check-ins (energy, sleep, muscles, mood, and unwell). Only the chosen data is in the file. Units and app settings that are not personal stay in.
 2. The user gives the file to an AI app. With MCP: build `app/tool/mcp/server.dart` once (`dart compile exe`) and add it to the AI app's MCP settings with the file path. The server uses stdio only and opens no port. Without MCP: attach the file to a chat.
 3. Tools (all read-only): `get_profile_and_targets`, `get_workout_summary`, `get_exercise_history`, `list_personal_records`, `get_roadmap`, `get_meal_totals`, `get_meal_log`, `get_body_weight`, `get_import_formats`, `check_roadmap_proposal`, `check_meal_plan_proposal`. A tool for data the user did not share is not offered.
 4. Plans come back through **Import a plan**: paste, check, preview, approve. Imported foods are marked as estimates and added as planned.

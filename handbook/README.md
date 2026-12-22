@@ -1,7 +1,7 @@
 ---
 title: Reparc Handbook
 status: active-plan
-updated: 2026-10-06
+updated: 2026-12-22
 ---
 
 # Reparc Fitness App Handbook
@@ -32,6 +32,7 @@ This handbook plans an open-source fitness app for iPhone and Android. Its chose
 
 - [Launch review, 2026-10-10](reviews/2026-10-10-launch-review/index.html): Play Store readiness, design gaps, two data bugs found in a real workout, user pain points, and the open decisions. Findings and proposals only, not accepted decisions. Open the file in a browser.
 - [Competitor review, 2026-11-08](reviews/2026-11-08-competitor-review.md): RepArc against Hevy, MyFitnessPal, and openGym; the gaps; why people would switch; and the Play Store risk of the exercise photos, voice clips, and icons. Proposals only.
+- [Chalk prototype, 2026-12-22](reviews/2026-12-22-chalk-prototype/README.md): the accepted working model of the app's look, setup, and five tabs. The app follows its font, sizes, spacing, and motion (D-040).
 - [Platform design audit, 2026-11-09](reviews/2026-11-09-platform-design-audit.md): the app against every page of Apple's Human Interface Guidelines and Android's design guidance, and Apple's WWDC26 design principles talk. Lists what was fixed and what is proposed. The method is the skill in `.claude/skills/mobile-design-audit/`.
 
 ## Supplied UI references
@@ -60,7 +61,7 @@ Use short sentences for steps, rules, and checklists. Use common words and activ
 
 ## Current status
 
-The app is in `app/`. It covers the local-first core, AI connections over MCP (D-018, D-019), Apple Health and Health Connect (D-020), and backup and restore (D-021). The owner's own MCP gateway is in `gateway/`. The website is in `site/`. The core was tested on one real Android phone; the newer features have passed automated tests only. App Store and Google Play delivery are not set up. There is no Reparc server. See [build progress](15-validated-plan.md#1613-build-progress). Technology and product choices marked **Proposed** or **To confirm** still need validation.
+The app is in `app/`. It covers the local-first core, AI connections over MCP (D-018, D-019), Apple Health and Health Connect (D-020), and backup and restore (D-021). The owner's own MCP gateway is in `gateway/`. The website is in `site/`. It has the Chalk look (D-040), setup, a live workout with a loaded bar, runs, walks, and rides, and six Analytics views (Section 6). The core was tested on one real Android phone before the Chalk look. The Chalk screens and the sleep and heart data have automated tests only, and some of those tests still fail (see build progress). App Store and Google Play delivery are not set up. There is no Reparc server. See [build progress](15-validated-plan.md#1613-build-progress). Technology and product choices marked **Proposed** or **To confirm** still need validation.
 
 
 ## AI context
