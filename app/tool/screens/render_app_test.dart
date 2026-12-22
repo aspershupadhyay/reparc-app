@@ -64,6 +64,8 @@ final _taps = <String, List<Finder>>{
     find.byWidgetPredicate((w) => w is QuietButton && w.label.startsWith('Plan the')),
   ],
   'meal-times': [find.byTooltip('More'), find.text('Meal times')],
+  'set-sheet': [find.text('Set 1').first],
+  'effort': [find.text('How hard it felt'), find.textContaining(' of 10')],
 };
 
 final _routes = <String, String Function(Demo)>{
@@ -71,6 +73,8 @@ final _routes = <String, String Function(Demo)>{
   'workout': (_) => '/workout',
   'meal': (_) => '/meal',
   for (final s in _taps.keys) s: (_) => '/meal',
+  'set-sheet': (d) => '/workout/session/${d.sessionIds.last}/edit',
+  'effort': (d) => '/workout/session/${d.sessionIds.last}',
   'nutrients': (_) => '/meal/nutrients',
   for (final v in InsightView.values) v.name: (_) => '/analytics',
   'me': (_) => '/me',

@@ -28,22 +28,15 @@ class _EffortSheetState extends State<_EffortSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xl, Space.gutter, Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(header: true, child: Text('How hard was all of it?', style: t.titleLarge)),
-          const SizedBox(height: 2),
-          Text('The whole workout, not the last set.', style: t.bodySmall),
-          const SizedBox(height: Space.xl),
-          EffortScale(value: _v, onChanged: (v) => setState(() => _v = v)),
-          const SizedBox(height: Space.xl),
-          FilledButton(onPressed: _v == null ? null : () => Navigator.pop(context, _v), child: const Text('Save')),
-        ],
-      ),
+    return SheetBody(
+      title: 'How hard was all of it?',
+      children: [
+        Text('From start to end, not only the last part.', style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 22),
+        EffortScale(value: _v, onChanged: (v) => setState(() => _v = v)),
+        const SizedBox(height: 26),
+        FilledButton(onPressed: _v == null ? null : () => Navigator.pop(context, _v), child: const Text('Save')),
+      ],
     );
   }
 }

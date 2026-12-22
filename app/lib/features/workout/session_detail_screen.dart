@@ -228,7 +228,7 @@ class SessionEditScreen extends ConsumerWidget {
           : [
               PageTitle('Edit workout', sub: d.session.name),
               const SizedBox(height: 14),
-              SessionExerciseList(detail: d, live: false),
+              SessionExerciseList(detail: d),
               const SectionTitle('Note', bottom: 12),
               _NoteField(sessionId: id, initial: d.session.note),
             ],
