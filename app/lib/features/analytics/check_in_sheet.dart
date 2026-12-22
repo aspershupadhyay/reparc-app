@@ -66,32 +66,27 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xl, Space.gutter, Space.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(header: true, child: Text('How are you today?', style: t.titleLarge)),
-          const SizedBox(height: Space.s),
-          for (final (i, (name, words)) in _questions.indexed)
-            FiveSteps(
-              label: name,
-              words: words,
-              value: _a[i],
-              onChanged: (v) => setState(() => _a[i] = v),
-            ),
-          SwitchRow(
-            title: 'I feel unwell',
-            sub: 'Ill, or in pain that is not normal soreness',
-            value: _unwell,
-            onChanged: (v) => setState(() => _unwell = v),
-            last: true,
+    return SheetBody(
+      title: 'How are you today?',
+      children: [
+        for (final (i, (name, words)) in _questions.indexed)
+          FiveSteps(
+            label: name,
+            words: words,
+            value: _a[i],
+            onChanged: (v) => setState(() => _a[i] = v),
           ),
-          const SizedBox(height: Space.l),
-          FilledButton(onPressed: _a.contains(null) || _saving ? null : _save, child: const Text('Save')),
-        ],
-      ),
+        const SizedBox(height: Space.m),
+        SwitchRow(
+          title: 'I feel unwell',
+          sub: 'Ill, or in pain that is not normal soreness',
+          value: _unwell,
+          onChanged: (v) => setState(() => _unwell = v),
+          last: true,
+        ),
+        const SizedBox(height: Space.l),
+        FilledButton(onPressed: _a.contains(null) || _saving ? null : _save, child: const Text('Save')),
+      ],
     );
   }
 }

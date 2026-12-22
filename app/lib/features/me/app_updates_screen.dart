@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/chalk.dart';
 import '../../core/format.dart';
 import '../../core/palette.dart';
 import '../../core/theme.dart';
@@ -76,87 +76,63 @@ class _AppUpdatesScreenState extends ConsumerState<AppUpdatesScreen> {
     final download = ref.watch(apkDownloadProvider);
     final message = _message ?? download.message;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('App updates')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
-        children: [
-          AppCard(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Metric(
-                    label: 'Installed',
-                    value: installed.value ?? missingText,
-                    note: 'On this phone',
-                  ),
-                ),
-                Expanded(
-                  child: Metric(
-                    label: 'Latest',
-                    value: latest?.version ?? missingText,
-                    note: checked == null ? 'Not checked yet' : 'Checked ${_when(checked, DateTime.now())}',
-                  ),
-                ),
-              ],
-            ),
+    return AppPage(
+      title: 'App updates',
+      back: true,
+      children: [
+        const PageTitle('App updates', bottom: Space.s),
+        LineRow(title: 'On this phone', value: installed.value ?? missingText),
+        LineRow(
+          title: 'Latest',
+          sub: checked == null ? 'Not checked yet' : 'Checked ${_when(checked, DateTime.now())}',
+          value: latest?.version ?? missingText,
+          last: true,
+        ),
+        if (update != null)
+          _Update(
+            release: update,
+            android: android,
+            progress: download.progress,
+            onDownload: () => _download(update),
+            onBrowser: download.failed ? () => _download(update, browser: true) : null,
           ),
-          const SizedBox(height: Space.l),
-          if (update != null) ...[
-            _UpdateCard(
-              release: update,
-              android: android,
-              progress: download.progress,
-              onDownload: () => _download(update),
-              onBrowser: download.failed ? () => _download(update, browser: true) : null,
-            ),
-            const SizedBox(height: Space.l),
-          ],
-          OutlinedButton.icon(
-            onPressed: _checking ? null : _check,
-            icon: _checking
-                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(LucideIcons.refreshCw, size: IconSizes.s),
-            label: Text(_checking ? 'Checking' : 'Check for updates'),
-          ),
-          if (message != null) ...[
-            const SizedBox(height: Space.m),
-            Semantics(
-              liveRegion: true,
-              child: StatusLine(icon: LucideIcons.info, text: message),
-            ),
-          ],
-          const SizedBox(height: Space.l),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              title: const Text('Check automatically'),
-              subtitle: const Text('Once a day, when you open the app'),
-              value: settings.updatesAuto,
-              onChanged: (v) => ref.read(settingsRepoProvider).setUpdatesAuto(v),
-            ),
-          ),
-          const SectionHeader('How updates work'),
-          Text(
-            android
-                ? 'Tap Download and install. RepArc downloads the new version, checks that the file is exactly '
-                      'the published one, and opens Android\'s installer. Tap Update there. The first time, Android '
-                      'asks you to allow installs from RepArc. Your workouts and meals stay, because every build is '
-                      'signed with the same key.'
-                : 'Tap Download to open the release page. Save the IPA and install it with AltStore or Sideloadly, '
-                      'like the first time. Your workouts and meals stay on the phone.',
-            style: t.bodyMedium,
-          ),
+        const SizedBox(height: Space.l),
+        OutlinedButton(
+          onPressed: _checking ? null : _check,
+          style: OutlinedButton.styleFrom(minimumSize: const Size(minTarget, 56)),
+          child: Text(_checking ? 'Checking' : 'Check for updates'),
+        ),
+        if (message != null) ...[
           const SizedBox(height: Space.m),
-          Text(
-            'A check asks GitHub for the latest release. It sends no records, account, or device data. '
-            'GitHub sees your IP address, as with any website. The app never installs anything by itself: '
-            'Android always asks you first.',
-            style: t.bodySmall?.copyWith(color: p.inkSoft),
-          ),
+          Semantics(liveRegion: true, child: Text(message, style: t.titleSmall)),
         ],
-      ),
+        const SizedBox(height: Space.l),
+        SwitchRow(
+          title: 'Check automatically',
+          sub: 'Once a day, when you open the app',
+          value: settings.updatesAuto,
+          onChanged: (v) => ref.read(settingsRepoProvider).setUpdatesAuto(v),
+          last: true,
+        ),
+        const SectionTitle('How updates work'),
+        Text(
+          android
+              ? 'Tap Download and install. RepArc downloads the new version, checks that the file is exactly '
+                    'the published one, and opens Android\'s installer. Tap Update there. The first time, Android '
+                    'asks you to allow installs from RepArc. Your workouts and meals stay, because every build is '
+                    'signed with the same key.'
+              : 'Tap Download to open the release page. Save the IPA and install it with AltStore or Sideloadly, '
+                    'like the first time. Your workouts and meals stay on the phone.',
+          style: t.bodyLarge?.copyWith(color: p.inkSoft),
+        ),
+        const SizedBox(height: Space.m),
+        Text(
+          'A check asks GitHub for the latest release. It sends no records, account, or device data. '
+          'GitHub sees your IP address, as with any website. The app never installs anything by itself: '
+          'Android always asks you first.',
+          style: t.bodySmall,
+        ),
+      ],
     );
   }
 }
@@ -171,8 +147,9 @@ String _when(DateTime t, DateTime now) {
   };
 }
 
-class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({
+/// The version that waits, and its one button.
+class _Update extends StatelessWidget {
+  const _Update({
     required this.release,
     required this.android,
     required this.onDownload,
@@ -187,68 +164,58 @@ class _UpdateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     final t = Theme.of(context).textTheme;
-    return AppCard(
-      color: p.brandSoft,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              IconBadge(LucideIcons.download, color: p.brand, size: 40),
-              const SizedBox(width: Space.m),
-              Expanded(child: Text('Version ${release.version} is ready', style: t.titleMedium)),
-            ],
-          ),
-          if (release.publishedAt != null) ...[
-            const SizedBox(height: Space.xs),
-            Text('Published ${fmtDayShort(release.publishedAt!.toLocal())}', style: t.bodySmall),
-          ],
-          if (release.summary.isNotEmpty) ...[
-            const SizedBox(height: Space.s),
-            Text(release.summary, style: t.bodyMedium),
-          ],
-          const SizedBox(height: Space.l),
-          if (progress case final ApkDownloading d)
-            Semantics(
-              liveRegion: true,
-              label: d.fraction == null ? 'Downloading' : 'Downloading, ${(d.fraction! * 100).round()} percent',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ClipRRect(
-                    borderRadius: Radii.small,
-                    child: LinearProgressIndicator(value: d.fraction, minHeight: 8),
-                  ),
-                  const SizedBox(height: Space.xs),
-                  ExcludeSemantics(
-                    child: Text(
-                      d.total == null
-                          ? 'Downloading ${_mb(d.received)}'
-                          : 'Downloading ${_mb(d.received)} of ${_mb(d.total!)}',
-                      style: t.bodySmall?.tabular,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else if (progress is ApkVerifying)
-            const StatusLine(icon: LucideIcons.shieldCheck, text: 'Checking the file')
-          else
-            FilledButton.icon(
-              onPressed: onDownload,
-              icon: const Icon(LucideIcons.download, size: 20),
-              label: OneLine(
-                android ? (progress is ApkReady ? 'Open installer' : 'Download and install') : 'Download',
-              ),
-            ),
-          if (onBrowser != null) ...[
-            const SizedBox(height: Space.s),
-            TextButton(onPressed: onBrowser, child: const Text('Download in the browser instead')),
-          ],
+    final p = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          'Version ${release.version} is ready',
+          top: Space.xl,
+          sub: release.publishedAt == null ? null : 'Published ${fmtDayShort(release.publishedAt!.toLocal())}',
+        ),
+        if (release.summary.isNotEmpty) ...[
+          const SizedBox(height: Space.s),
+          Text(release.summary, style: t.bodyLarge?.copyWith(color: p.inkSoft)),
         ],
-      ),
+        const SizedBox(height: Space.l),
+        if (progress case final ApkDownloading d)
+          Semantics(
+            liveRegion: true,
+            label: d.fraction == null ? 'Downloading' : 'Downloading, ${(d.fraction! * 100).round()} percent',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ClipRRect(
+                  borderRadius: Radii.small,
+                  child: LinearProgressIndicator(value: d.fraction, minHeight: 8),
+                ),
+                const SizedBox(height: Space.s),
+                ExcludeSemantics(
+                  child: Text(
+                    d.total == null
+                        ? 'Downloading ${_mb(d.received)}'
+                        : 'Downloading ${_mb(d.received)} of ${_mb(d.total!)}',
+                    style: t.bodySmall?.tabular,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (progress is ApkVerifying)
+          Text('Checking the file', style: t.titleSmall)
+        else
+          FilledButton(
+            onPressed: onDownload,
+            child: OneLine(
+              android ? (progress is ApkReady ? 'Open installer' : 'Download and install') : 'Download',
+            ),
+          ),
+        if (onBrowser != null) ...[
+          const SizedBox(height: Space.s),
+          TextButton(onPressed: onBrowser, child: const Text('Download in the browser instead')),
+        ],
+      ],
     );
   }
 }

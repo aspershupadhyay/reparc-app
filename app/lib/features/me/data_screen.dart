@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/chalk.dart';
 import '../../core/clock.dart';
 import '../../core/dates.dart';
 import '../../core/palette.dart';
@@ -79,68 +79,42 @@ class _DataScreenState extends ConsumerState<DataScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Export and delete')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, Space.xxl),
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Export a copy', style: t.titleMedium),
-                const SizedBox(height: Space.s),
-                Text(
-                  'One JSON file with all your records, units, times, and sources. It is not encrypted: '
-                  'anyone who gets it can read your records.',
-                  style: t.bodyMedium,
-                ),
-                const SizedBox(height: Space.l),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _export,
-                  icon: const Icon(LucideIcons.download, size: IconSizes.s),
-                  label: Text(_busy ? 'Preparing export' : 'Export my records'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.l),
-          // The phone-backup text here said RepArc runs no backup, which
-          // Backup and restore now contradicts. One link instead of a second
-          // explanation (platform design audit, 2026-11-09).
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              title: const Text('Backup and restore'),
-              subtitle: const Text('Encrypted backup files and phone backup'),
-              trailing: Icon(LucideIcons.chevronRight, size: IconSizes.s, color: context.pal.inkSoft),
-              onTap: () => context.push('/me/backup'),
-            ),
-          ),
-          const SizedBox(height: Space.l),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Delete all records', style: t.titleMedium),
-                const SizedBox(height: Space.s),
-                Text(
-                  'Removes every record from this phone. You cannot undo this. '
-                  'Copies you exported earlier are not affected.',
-                  style: t.bodyMedium,
-                ),
-                const SizedBox(height: Space.l),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _deleteAll,
-                  style: OutlinedButton.styleFrom(foregroundColor: context.pal.error),
-                  icon: const Icon(LucideIcons.trash2, size: IconSizes.s),
-                  label: const Text('Delete all records'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final p = context.pal;
+    Widget text(String s) => Text(s, style: t.bodyLarge?.copyWith(color: p.inkSoft));
+    return AppPage(
+      title: 'Export or delete',
+      back: true,
+      children: [
+        const PageTitle('Export or delete'),
+        const SectionTitle('Export a copy', top: Space.xl),
+        text(
+          'One JSON file with all your records, units, times, and sources. It is not encrypted: '
+          'anyone who gets it can read your records.',
+        ),
+        const SizedBox(height: Space.l),
+        FilledButton(onPressed: _busy ? null : _export, child: Text(_busy ? 'Preparing export' : 'Export my records')),
+        const SizedBox(height: Space.s),
+        // One link instead of a second explanation (platform design audit,
+        // 2026-11-09).
+        LineRow(
+          title: 'Encrypted backup file',
+          chevron: true,
+          last: true,
+          onTap: () => context.push('/me/backup'),
+        ),
+        const SectionTitle('Delete everything'),
+        text(
+          'Removes every record from this phone. You cannot undo this. '
+          'Copies you exported earlier are not affected.',
+        ),
+        const SizedBox(height: Space.l),
+        // Red words on the quiet button: it is a choice, never the main one.
+        OutlinedButton(
+          onPressed: _busy ? null : _deleteAll,
+          style: OutlinedButton.styleFrom(foregroundColor: p.error, minimumSize: const Size(minTarget, 56)),
+          child: const Text('Delete all records'),
+        ),
+      ],
     );
   }
 }

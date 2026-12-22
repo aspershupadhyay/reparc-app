@@ -170,6 +170,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Import a plan'), -300, scrollable: list);
     await tester.pumpAndSettle();
+    // Away from the top edge, where the page's bar lies over the list.
+    await Scrollable.ensureVisible(tester.element(find.text('Import a plan')), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Import a plan', skipOffstage: false));
     await tester.pumpAndSettle();
     final example = jsonEncode((importFormats['roadmap']! as Map)['example']);

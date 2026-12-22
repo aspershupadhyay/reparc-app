@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reparc/app/app.dart';
 import 'package:reparc/app/router.dart';
+import 'package:reparc/core/chalk.dart';
 import 'package:reparc/core/clock.dart';
 import 'package:reparc/data/database.dart';
 import 'package:reparc/data/models.dart';
@@ -74,9 +75,13 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Me, tab 5 of 5'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Off. Nothing is shared.'),
+      find.text('AI connections'),
       300,
       scrollable: _scrollableIn(find.byType(MeScreen)),
+    );
+    expect(
+      find.descendant(of: find.widgetWithText(LineRow, 'AI connections'), matching: find.text('Off')),
+      findsOneWidget,
     );
     await unmount(tester);
   });
@@ -399,25 +404,24 @@ void main() {
   testWidgets('Me shows honest connection states', (tester) async {
     await pumpApp(tester, at: '/me');
     await tester.scrollUntilVisible(
-      find.text('Backup and restore'),
+      find.text('Back up and restore'),
       300,
       scrollable: _scrollableIn(find.byType(MeScreen)),
     );
     expect(
-      find.descendant(of: find.widgetWithText(ListTile, 'Health apps'), matching: find.text('Off')),
+      find.descendant(of: find.widgetWithText(LineRow, 'Health'), matching: find.text('Off')),
       findsOneWidget,
     );
-    await tester.scrollUntilVisible(
-      find.text('Off. Nothing is shared.'),
-      300,
-      scrollable: _scrollableIn(find.byType(MeScreen)),
+    expect(
+      find.descendant(of: find.widgetWithText(LineRow, 'AI connections'), matching: find.text('Off')),
+      findsOneWidget,
     );
-    await tester.drag(_scrollableIn(find.byType(MeScreen)), const Offset(0, -250));
+    await tester.ensureVisible(find.text('AI connections'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Off. Nothing is shared.'));
+    await tester.tap(find.text('AI connections'));
     await tester.pumpAndSettle();
     // Every data category starts off, and both ways in are off.
-    final switches = tester.widgetList<SwitchListTile>(find.byType(SwitchListTile));
+    final switches = tester.widgetList<SwitchRow>(find.byType(SwitchRow));
     expect(switches, hasLength(4));
     expect(switches.every((s) => !s.value), isTrue);
     await tester.scrollUntilVisible(
