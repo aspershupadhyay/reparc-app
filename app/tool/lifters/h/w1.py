@@ -1,0 +1,6 @@
+import sys; sys.path.insert(0,'h'); from wear import *; import pickle
+out={}
+for who in sys.argv[1:]:
+    d=np.load(f'cache/{who}_rest.npz'); J=dict(zip(d['names'],d['J'])); X=S1@d['X']; c=cuts(who,X,J); man=who=='man'; o={}
+    G=dict(top=Garment(X,c['top'],c['seedT'],(lambda P,f:.0050+.0085*ss((J['spine03'][1]-P[:,1])/.12)) if man else (lambda P,f:.0022+0*f),110 if man else 120,.7 if man else .55),bottom=Garment(X,c['bottom'],c['seedB'],(lambda P,f:.0015+.0235*ss((J['upperleg01.L'][1]+.045-P[:,1])/.17)) if man else (lambda P,f:.0016+0*f),34 if man else 4,.7),sockL=Garment(X,np.where(X[:,0]>0,c['sock'],-1),J['foot.L'],lambda P,f:.0022+0*f,3),sockR=Garment(X,np.where(X[:,0]<0,c['sock'],-1),J['foot.R'],lambda P,f:.0022+0*f,3))
+    f=d['X'][(d['X'][:,1]<J['foot.L'][1]+.03)&(d['X'][:,0]>0)]; ax=nr((J['toe.L']-J['foot.L'])*[1,0,1]); lat=np.cross([0,1,0],ax); L=np.ptp(f@ax); Wd=np.ptp(f@lat); o['foot']=(L,Wd,f[:,1].min(),(f@ax).min(),((f@lat).max()+(f@lat).min())/2,ax,lat); print(who,'foot',round(L,3),round(Wd,3),{k:(len(g.C.indptr)-1,len(g.T),[len(l) for l in loops(g.T)]) for k,g in G.items()}); o['G']=G; o['shoe']=shoe(L,Wd,.022 if man else .018); pickle.dump(o,open(f'cache/{who}_wear.pkl','wb'))

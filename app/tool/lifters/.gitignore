@@ -1,0 +1,11 @@
+# Working files. The finished page and models in viewer/ are committed.
+/dl/
+/cache/
+/o2/
+/out/
+/out2/
+/shots/
+/venv/
+/h/*.npz
+/p_*.log
+__pycache__/

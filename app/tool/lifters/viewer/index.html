@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reparc strength floor</title>
+<meta name="claude:search" content="A real-time 3D gym where a man and a woman lift weights: back squat, deadlift, dumbbell curl, shoulder press and reverse lunge. Pick the lift and the lifter, orbit the camera, slow it down or scrub the rep. Path-traced gym at sunset with a walnut slat wall, tall windows, oak platform, barbell and hex dumbbells. Exercise demo viewer, workout animation library.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f4f1ec;--dim:#b9b4ab;--wood:#e0a870;--glass:rgba(16,17,19,.72)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#141517;color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+#view canvas{display:block;width:100%;height:100%}
+header{z-index:2;position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+header>*{pointer-events:auto}
+body::before,body::after{content:"";position:fixed;left:0;right:0;pointer-events:none;z-index:1}
+body::before{top:0;height:150px;background:linear-gradient(rgba(12,11,12,.78),rgba(12,11,12,.42) 45%,transparent)}
+body::after{inset:0;background:radial-gradient(120% 95% at 50% 46%,transparent 58%,rgba(8,7,8,.42))}
+h1{margin:0;font:600 clamp(30px,5.2vw,46px)/1 "Barlow Condensed",Barlow,sans-serif;text-shadow:0 1px 14px rgba(0,0,0,.55)}
+#load{margin:4px 0 0;color:var(--dim);font-size:15px;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+footer{z-index:2;position:fixed;left:0;right:0;bottom:0;padding:0 max(12px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));display:grid;gap:8px;justify-items:center;pointer-events:none}
+.bar{pointer-events:auto;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:16px;padding:6px;display:flex;gap:4px;max-width:100%}
+#lifts{overflow-x:auto;scrollbar-width:none}
+#lifts::-webkit-scrollbar{display:none}
+button{font:inherit;color:var(--ink);background:none;border:0;border-radius:11px;min-height:44px;padding:0 15px;white-space:nowrap;cursor:pointer;flex:none}
+button:hover{background:rgba(255,255,255,.09)}
+button[aria-pressed=true]{background:var(--ink);color:#17181a}
+button:focus-visible,input:focus-visible{outline:2px solid var(--wood);outline-offset:2px}
+#play{width:48px;padding:0;display:grid;place-items:center}
+#play svg{width:20px;height:20px;fill:currentColor}
+#time{width:min(46vw,420px);accent-color:var(--wood);height:44px;margin:0 6px;cursor:pointer}
+#slow{min-width:58px}
+@media(max-width:560px){button{padding:0 13px}#who button{padding:0 12px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="view" role="img" aria-label="3D view of a person lifting weights in a gym. Drag to turn, pinch or scroll to zoom."></div>
+<header>
+<div><h1 id="name">Back squat</h1><p id="load" role="status">Loading the gym</p></div>
+<div class="bar" id="who" role="group" aria-label="Lifter"><button data-w="man" aria-pressed="true">Man</button><button data-w="woman" aria-pressed="false">Woman</button></div>
+</header>
+<footer>
+<div class="bar"><button id="play" aria-label="Pause"></button><input id="time" type="range" min="0" max="1000" value="0" aria-label="Position in the set"><button id="slow" aria-label="Speed" aria-pressed="false">1×</button></div>
+<div class="bar" id="lifts" role="group" aria-label="Exercise"></div>
+</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
