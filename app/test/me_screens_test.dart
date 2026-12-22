@@ -135,20 +135,21 @@ void main() {
     // so a screen reader lost the page.
     await pump(tester, '/me', size: const Size(390, 900));
     final page = tester.element(find.byType(MeScreen));
-    final at = Scrollable.of(
-      find.descendant(of: find.byType(MeScreen), matching: find.byType(SizedBox)).evaluate().first,
-    ).position;
+    final at = tester
+        .state<ScrollableState>(find.descendant(of: find.byType(MeScreen), matching: find.byType(Scrollable)).first)
+        .position;
     for (var y = 0.0; y < 700; y += 40) {
       at.jumpTo(y);
       await tester.pumpAndSettle();
-      final before = tester.getTopLeft(find.text('Your plan'));
+      final before = tester.getTopLeft(find.byType(MeScreen));
       unawaited(showAppSheet<void>(page, (_) => const SheetBody(title: 'Sheet', children: [Text('Hello')])));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'scrolled to $y');
-      expect(tester.getTopLeft(find.text('Your plan')), isNot(before), reason: 'The page steps back');
+      expect(tester.getTopLeft(find.byType(MeScreen)), isNot(before), reason: 'The page steps back');
+      expect(find.text('Hello'), findsOneWidget);
       Navigator.of(page, rootNavigator: true).pop();
       await tester.pumpAndSettle();
-      expect(tester.getTopLeft(find.text('Your plan')), before);
+      expect(tester.getTopLeft(find.byType(MeScreen)), before);
       expect(tester.element(find.byType(MeScreen)), same(page));
     }
     await unmount(tester);
@@ -159,7 +160,7 @@ void main() {
       await pump(tester, '/me');
       await tap(tester, find.text('Dark'));
       expect((await saved(tester)).themeMode, 'dark');
-      expect(Theme.of(tester.element(find.text('Your plan'))).brightness, Brightness.dark, reason: 'It takes effect');
+      expect(Theme.of(tester.element(find.byType(MeScreen))).brightness, Brightness.dark, reason: 'It takes effect');
       await tap(tester, find.text('Light'));
       expect((await saved(tester)).themeMode, 'light');
       await tap(tester, find.text('Auto'));
