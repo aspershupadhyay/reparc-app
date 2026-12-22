@@ -40,7 +40,7 @@ class PlanDayScreen extends ConsumerWidget {
 
     // Reads the day again, so a change made after the removal stays.
     Future<void> putBack(PlanItem item, int index) => guardedWrite(context, () async {
-      final now = (await repo.watch(programId).first)?.plan;
+      final now = (await repo.byId(programId))?.plan;
       if (now == null || day >= now.days.length) return;
       final items = [...now.days[day].items];
       items.insert(index.clamp(0, items.length), item);

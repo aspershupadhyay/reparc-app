@@ -52,6 +52,11 @@ class ProgramRepository {
     db.programs,
   )..where((p) => p.id.equals(id))).watchSingleOrNull().map((r) => r == null ? null : _saved(r));
 
+  Future<SavedProgram?> byId(String id) async {
+    final r = await (db.select(db.programs)..where((p) => p.id.equals(id))).getSingleOrNull();
+    return r == null ? null : _saved(r);
+  }
+
   Future<SavedProgram?> active() async {
     final r = await (db.select(db.programs)..where((p) => p.active.equals(true))).getSingleOrNull();
     return r == null ? null : _saved(r);
