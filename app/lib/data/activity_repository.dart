@@ -210,15 +210,7 @@ class ActivityRepository {
               ..where((x) => x.activityId.equals(id))
               ..orderBy([(x) => OrderingTerm.asc(x.at), (x) => OrderingTerm.asc(x.id)]))
             .get())
-      TrackPoint(
-        at: p.at,
-        lat: p.lat,
-        lon: p.lon,
-        accuracy: p.accuracy,
-        altitude: p.altitude,
-        altitudeAccuracy: p.altitudeAccuracy,
-        segment: p.segment,
-      ),
+      _point(p),
   ];
 
   Future<ActivityDetail?> detail(String id, {double splitMetres = 1000}) async {
@@ -228,10 +220,57 @@ class ActivityRepository {
     return ActivityDetail(a, p, trackStats(p, a.kind, splitMetres: splitMetres));
   }
 
-  Stream<ActivityDetail?> watchDetail(String id, {double splitMetres = 1000}) => db
-      .tableUpdates(TableUpdateQuery.onAllTables([db.activities, db.activityPoints]))
-      .asyncMap((_) => detail(id, splitMetres: splitMetres))
-      .startWithFuture(() => detail(id, splitMetres: splitMetres));
+  /// The activity and its numbers, again after each change. While it records,
+  /// only the new points are read and measured.
+  Stream<ActivityDetail?> watchDetail(String id, {double splitMetres = 1000}) {
+    TrackMeter? meter;
+    final seen = <TrackPoint>[];
+    var lastRow = 0;
+    Future<ActivityDetail?> next() async {
+      final a = await (db.select(db.activities)..where((x) => x.id.equals(id))).getSingleOrNull();
+      if (a == null) return null;
+      final (rows, more) = await _pointsAfter(id, lastRow);
+      // A fix older than the last one: measure from the start, in order.
+      final late = rows.isNotEmpty && seen.isNotEmpty && rows.first.at.isBefore(seen.last.at);
+      final m = meter == null || late ? TrackMeter(a.kind, splitMetres: splitMetres) : meter!;
+      if (late) seen.clear();
+      final add = late ? await points(id) : rows;
+      add.forEach(m.add);
+      seen.addAll(add);
+      meter = m;
+      lastRow = more ?? lastRow;
+      return ActivityDetail(a, List.of(seen), m.stats());
+    }
+
+    return db
+        .tableUpdates(TableUpdateQuery.onAllTables([db.activities, db.activityPoints]))
+        .asyncMap((_) => next())
+        .startWithFuture(next);
+  }
+
+  /// Points saved after row [after], in time order, and the newest row.
+  Future<(List<TrackPoint>, int?)> _pointsAfter(String id, int after) async {
+    final rows =
+        await (db.select(db.activityPoints)
+              ..where((x) => x.activityId.equals(id) & x.id.isBiggerThanValue(after))
+              ..orderBy([(x) => OrderingTerm.asc(x.at), (x) => OrderingTerm.asc(x.id)]))
+            .get();
+    int? newest;
+    for (final r in rows) {
+      if (newest == null || r.id > newest) newest = r.id;
+    }
+    return ([for (final r in rows) _point(r)], newest);
+  }
+
+  static TrackPoint _point(ActivityPoint p) => TrackPoint(
+    at: p.at,
+    lat: p.lat,
+    lon: p.lon,
+    accuracy: p.accuracy,
+    altitude: p.altitude,
+    altitudeAccuracy: p.altitudeAccuracy,
+    segment: p.segment,
+  );
 
   /// Finished activities, newest first.
   Stream<List<GpsActivity>> watchHistory({DateTime? fromUtc, DateTime? toUtc}) {

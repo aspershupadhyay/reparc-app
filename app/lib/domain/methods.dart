@@ -275,6 +275,35 @@ const methods = [
     limits: 'Hills, heat, and wind change it. Compare the same kind of route.',
     ownRule: true,
   ),
+  Method(
+    id: 'route',
+    title: 'Distance, pace, and climb',
+    how:
+        'The phone notes its position about once a second. Positions that are vague or impossible are left out, and '
+        'the rest are smoothed. Distance is the length of that line. Moving time leaves out stops and pauses. Pace is '
+        'moving time ÷ distance. Climb counts rises of more than 3 m. A best effort is the fastest stretch without a '
+        'pause, by the clock.',
+    limits:
+        'GPS drifts under trees, between tall buildings, and indoors. Its height is rough, so climb is an estimate. '
+        'Without GPS, distance is steps × a step length from your height, and there is no route.',
+    ownRule: true,
+  ),
+  Method(
+    id: 'burn',
+    title: 'Energy on a run, walk, or ride',
+    how:
+        'METs × your weight in kg × hours of moving time. METs compare an activity with sitting still, and come from '
+        'the 2024 Compendium of Physical Activities for your average speed on level ground.',
+    limits:
+        'The values are averages for groups of adults, so yours can be well above or below. Hills, wind, and heat are '
+        'not counted. It includes the energy you use at rest, so do not add it to a daily target.',
+    sources: [
+      Source('2024 Compendium, running', 'https://pacompendium.com/running/'),
+      Source('2024 Compendium, walking', 'https://pacompendium.com/walking/'),
+      Source('2024 Compendium, bicycling', 'https://pacompendium.com/bicycling/'),
+      Source('Byrne et al. 2005, limits of the MET', 'https://pubmed.ncbi.nlm.nih.gov/15831804/'),
+    ],
+  ),
 ];
 
 Method methodOf(String id) => methods.firstWhere((m) => m.id == id);

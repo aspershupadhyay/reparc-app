@@ -448,6 +448,54 @@ void main() {
       expect(predictTime(const BestEffort(1000, Duration(minutes: 4), 0), 10000), isNull, reason: 'too far away');
       expect(predictTime(const BestEffort(1000, Duration(minutes: 3), 0), 1609.344), isNull, reason: 'too short');
     });
+
+    test('finds an effort that begins between two fixes and crosses a slow part', () {
+      // 4 m/s, a one-minute walk at 1.5 m/s, then 4 m/s again.
+      final pts = run(900, (s) => s > 420 && s <= 480 ? 1.5 : 4);
+      final total = 840 * 4 + 60 * 1.5;
+      expect(bestEffort(pts, 1000, total: total)!.time.inSeconds, 250);
+      // Any 3 km needs the slow minute: 60 s for 90 m, 2910 m at 4 m/s.
+      expect(bestEffort(pts, 3000, total: total)!.time.inMilliseconds, closeTo((60 + 2910 / 4) * 1000, 1500));
+      expect(bestEffort(const [], 1000, total: 0), isNull);
+      expect(bestEffort(pts.take(1).toList(), 1000, total: 1000), isNull);
+    });
+
+    test('predictions start from the longest effort that is long enough', () {
+      const e = [
+        BestEffort(1000, Duration(minutes: 4), 0),
+        BestEffort(5000, Duration(minutes: 25), 0),
+      ];
+      final r = raceTimes(e)!;
+      expect(r.from.metres, 5000);
+      expect(r.times.map((x) => x.$1), [10000, 21097.5]);
+      expect(raceTimes(const []), isNull);
+      expect(raceTimes(const [BestEffort(1000, Duration(seconds: 200), 0)]), isNull, reason: 'under 3.5 minutes');
+      expect(raceTimes(const [BestEffort(21097.5, Duration(hours: 2), 0)]), isNull, reason: 'no marathon');
+    });
+  });
+
+  group('energy of an activity', () {
+    double? kcal(ActivityKind k, double mph, {int minutes = 60, double? kg = 70}) => activityEnergy(
+      k,
+      metres: mph * 1609.344 * minutes / 60,
+      moving: Duration(minutes: minutes),
+      weightKg: kg,
+    );
+
+    test('is METs times weight times hours, from the 2024 Compendium', () {
+      expect(kcal(ActivityKind.run, 6.01), closeTo(9.3 * 70, 0.1), reason: 'code 12050');
+      expect(kcal(ActivityKind.run, 7.01, minutes: 30), closeTo(11.0 * 35, 0.1), reason: 'code 12070');
+      expect(kcal(ActivityKind.walk, 3.01), closeTo(3.8 * 70, 0.1), reason: 'code 17190');
+      expect(kcal(ActivityKind.ride, 13), closeTo(8.0 * 70, 0.1), reason: 'code 01030');
+    });
+
+    test('is missing, not zero, when it cannot be known', () {
+      expect(kcal(ActivityKind.run, 6, kg: null), isNull);
+      expect(kcal(ActivityKind.run, 6, minutes: 4), isNull);
+      expect(kcal(ActivityKind.run, 0), isNull);
+      expect(kcal(ActivityKind.run, 2), isNull, reason: 'slower than any run in the table');
+      expect(kcal(ActivityKind.walk, 7), isNull, reason: 'faster than any walk in the table');
+    });
   });
 
   test('every method has a limit, plain text, and a source or says it is our own rule', () {

@@ -25,9 +25,41 @@ String paceUnit(String unit) => unit == 'mi' ? '/mi' : '/km';
   return (fmtPace(s, miles: miles) ?? '–', paceUnit(unit));
 }
 
-/// "1:02:15" or "24:05".
-String fmtActivityTime(Duration d) {
-  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
-  String two(int n) => n.toString().padLeft(2, '0');
-  return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
+/// "1:02:15" or "4:05".
+String fmtActivityTime(Duration d) => fmtClock(d);
+
+/// "2.4 km" or "1.5 mi": a place along a route.
+String fmtPlace(double metres, String unit) => switch (unit) {
+  'mi' => '${(metres / 1609.344).toStringAsFixed(1)} mi',
+  'm' => '${fmtNum(metres, maxDecimals: 0)} m',
+  _ => '${(metres / 1000).toStringAsFixed(1)} km',
+};
+
+/// A height or a climb: ('64', 'm') or ('210', 'ft').
+(String, String) heightParts(double metres, String unit) => unit == 'mi'
+    ? (fmtNum((metres * 3.28084).roundToDouble(), maxDecimals: 0), 'ft')
+    : (fmtNum(metres.roundToDouble(), maxDecimals: 0), 'm');
+
+/// A predicted time, no finer than it can be known: to 5 seconds under 20
+/// minutes, else to the minute.
+String fmtAbout(Duration d) {
+  if (d.inMinutes < 20) {
+    final s = (d.inSeconds / 5).round() * 5;
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+  final m = (d.inSeconds / 60).round();
+  return m < 60 ? '$m min' : '${m ~/ 60} h ${m % 60} min';
 }
+
+/// "2.3 kilometres" for screen readers.
+String speakDistance(double metres, String unit) => switch (unit) {
+  'mi' => '${(metres / 1609.344).toStringAsFixed(1)} miles',
+  'm' => '${metres.round()} metres',
+  _ => '${(metres / 1000).toStringAsFixed(1)} kilometres',
+};
+
+/// The full kilometres or miles, without the last part.
+List<TrackSplit> wholeSplits(TrackStats s, String unit) => [
+  for (final x in s.splits)
+    if (x.metres >= (unit == 'mi' ? 1609 : 1000)) x,
+];

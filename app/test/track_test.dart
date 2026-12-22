@@ -187,4 +187,161 @@ void main() {
       expect(bestDistance(gpsMetres: 0, steps: null, kind: ActivityKind.run).metres, 0);
     });
   });
+
+  group('a track measured point by point', () {
+    /// 40 minutes with noise, two pauses, a lost fix, and a jump.
+    List<TrackPoint> rough(int seed) {
+      final rnd = Random(seed), out = <TrackPoint>[];
+      var m = 0.0;
+      for (var s = 0; s < 2400; s++) {
+        if (s > 600 && s < 690 || s > 1500 && s < 1560) continue;
+        final pausedFor = (s > 900 && s < 1000) || (s > 1800 && s < 1830);
+        if (pausedFor) continue;
+        m += 2.4 + sin(s / 90);
+        out.add(
+          TrackPoint(
+            at: t0.add(Duration(seconds: s)),
+            lat: 12.97 + (m + (rnd.nextDouble() - 0.5) * 8 + (s == 1200 ? 900 : 0)) / _mPerDeg,
+            lon: 77.59 + (rnd.nextDouble() - 0.5) * 8 / _mPerDeg,
+            accuracy: 4 + rnd.nextDouble() * 6,
+            altitude: 900 + 20 * sin(s / 200) + rnd.nextDouble(),
+            segment: s < 900
+                ? 0
+                : s < 1800
+                ? 1
+                : 2,
+          ),
+        );
+      }
+      return out;
+    }
+
+    void same(TrackStats a, TrackStats b) {
+      expect(a.distance, b.distance);
+      expect(a.moving, b.moving);
+      expect(a.elevationGain, b.elevationGain);
+      expect(a.maxSpeed, b.maxSpeed);
+      expect(a.used.length, b.used.length);
+      expect(
+        [for (final x in a.splits) (x.index, x.metres, x.time)],
+        [
+          for (final x in b.splits) (x.index, x.metres, x.time),
+        ],
+      );
+    }
+
+    test('gives the same numbers as all points at once, however often it is read', () {
+      for (final split in [1000.0, 1609.344]) {
+        final points = rough(split.round());
+        final meter = TrackMeter(ActivityKind.run, splitMetres: split);
+        for (final (i, p) in points.indexed) {
+          meter.add(p);
+          // Reading in between must not change what comes after.
+          if (i % 97 == 0) {
+            same(meter.stats(), trackStats(points.sublist(0, i + 1), ActivityKind.run, splitMetres: split));
+          }
+        }
+        same(meter.stats(), trackStats(points, ActivityKind.run, splitMetres: split));
+        same(meter.stats(), meter.stats());
+      }
+    });
+
+    test('splits add up to the whole, in kilometres and in miles', () {
+      for (final split in [1000.0, 1609.344]) {
+        final s = trackStats(rough(7), ActivityKind.run, splitMetres: split);
+        expect(s.splits.length, (s.distance / split).ceil());
+        expect(s.splits.fold(0.0, (a, x) => a + x.metres), closeTo(s.distance, 10));
+        expect(s.splits.fold(0, (a, x) => a + x.time.inMilliseconds), closeTo(s.moving.inMilliseconds, 5000));
+        for (final x in s.splits.take(s.splits.length - 1)) {
+          expect(x.metres, split);
+          expect(x.time, greaterThan(Duration.zero));
+        }
+      }
+    });
+  });
+
+  test('time without a fix is not moving time, but its distance counts', () {
+    final s = trackStats([
+      ...line(seconds: 200, speed: 3),
+      ...line(seconds: 200, speed: 3, startSecond: 500, startMetres: 900),
+    ], ActivityKind.run);
+    expect(s.distance, closeTo(1500, 5));
+    expect(s.moving.inSeconds, closeTo(400, 3), reason: 'The 5 minutes without a fix are left out');
+  });
+
+  test('no points, one point, and a few seconds give zero, not an error', () {
+    for (final points in [<TrackPoint>[], line(seconds: 0, speed: 3), line(seconds: 3, speed: 1)]) {
+      final s = trackStats(points, ActivityKind.run);
+      expect(s.distance, lessThan(4));
+      expect(s.paceSecPerKm, isNull);
+      expect(s.splits, isEmpty);
+      expect(trackSamples(s.used, ActivityKind.run, total: s.distance), isEmpty);
+      expect(currentPace(s.used), isNull);
+    }
+  });
+
+  test('midnight and a clock change do not change the numbers', () {
+    // Instants are UTC: 29 March 2026, 01:00 UTC, clocks in Europe go from
+    // 02:00 to 03:00; and 00:00 UTC is a new day.
+    for (final start in [DateTime.utc(2026, 3, 29, 0, 50), DateTime.utc(2026, 3, 28, 23, 50)]) {
+      final moved = [
+        for (final p in line(seconds: 1200, speed: 3))
+          TrackPoint(at: start.add(p.at.difference(t0)), lat: p.lat, lon: p.lon, accuracy: p.accuracy),
+      ];
+      final s = trackStats(moved, ActivityKind.run);
+      expect(s.distance, closeTo(3600, 1));
+      expect(s.moving.inSeconds, 1200);
+    }
+  });
+
+  group('places along the way', () {
+    test('show the speed and the height where they were', () {
+      // 1 km at 4 m/s, a 5 minute stop, then 1 km at 2.5 m/s up a hill.
+      final points = [
+        ...line(seconds: 250, speed: 4, altitude: (_) => 900),
+        for (var s = 1; s < 300; s++)
+          TrackPoint(
+            at: t0.add(Duration(seconds: 250 + s)),
+            lat: 12.97 + 1000 / _mPerDeg,
+            lon: 77.59,
+            accuracy: 5,
+          ),
+        ...line(seconds: 400, speed: 2.5, startSecond: 550, startMetres: 1000, altitude: (s) => 900 + s / 10),
+      ];
+      final s = trackStats(points, ActivityKind.run);
+      final at = trackSamples(s.used, ActivityKind.run, total: s.distance);
+      expect(at.first.metres, 0);
+      expect(at.last.metres, closeTo(s.distance, 0.001));
+      for (var i = 1; i < at.length; i++) {
+        expect(at[i].metres, greaterThan(at[i - 1].metres));
+        expect(at[i].at.isBefore(at[i - 1].at), isFalse);
+      }
+      final fast = at.where((x) => x.metres > 200 && x.metres < 800).map((x) => x.speed!);
+      final slow = at.where((x) => x.metres > 1200 && x.metres < 1800).map((x) => x.speed!);
+      expect(fast, everyElement(closeTo(4, 0.15)));
+      expect(slow, everyElement(closeTo(2.5, 0.15)), reason: 'The stop does not slow the pace after it');
+      expect(at.first.altitude, closeTo(900, 1));
+      expect(at.last.altitude, closeTo(938, 4));
+    });
+
+    test('leave out heights the phone was not sure of', () {
+      final points = [
+        for (final p in line(seconds: 200, speed: 3))
+          TrackPoint(at: p.at, lat: p.lat, lon: p.lon, accuracy: 5, altitude: 900, altitudeAccuracy: 40),
+      ];
+      final s = trackStats(points, ActivityKind.run);
+      expect(s.elevationGain, isNull, reason: 'Unknown is not zero');
+      expect(trackSamples(s.used, ActivityKind.run, total: s.distance).map((x) => x.altitude), everyElement(isNull));
+    });
+
+    test('a five-hour ride stays quick and small', () {
+      final points = line(seconds: 18000, speed: 7);
+      final watch = Stopwatch()..start();
+      final s = trackStats(points, ActivityKind.ride);
+      final at = trackSamples(s.used, ActivityKind.ride, total: s.distance);
+      expect(at.length, 73);
+      expect(at.map((x) => x.speed!), everyElement(closeTo(7, 0.1)));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+  });
 }
