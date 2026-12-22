@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reparc Chalk prototype</title>
+<meta name="claude:search" content="A working phone prototype of a gym, food and progress app in black, white and steel. Go through onboarding, start a workout, load a barbell by dial, drop food onto a dinner plate, turn a 3D muscle map, and read strength charts, in light or dark mode. Also: fitness app mock-up, workout tracker demo, meal log, UI prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="room">
+  <aside id="desk">
+    <h1>Reparc in Chalk</h1>
+    <p>Everything on the phone works. Go through it like the real app, or jump to a screen. Training and food history is sample data, sized to the person you set up.</p>
+    <h2>Jump to</h2><div class="jump" id="jump"></div>
+    <div class="more"><h2>Look</h2><div class="jump" id="look"></div>
+    <h2>Person</h2><div class="jump" id="who"></div></div>
+  </aside>
+  <div id="fit"><div id="phone"><div id="app" class="light">
+    <div id="stage">
+      <div id="tabs"></div>
+      <button id="mini" class="hid" data-a="resume"></button>
+      <nav id="nav" aria-label="Main"></nav>
+      <div id="pages"></div>
+      <div id="live" class="layer"></div>
+    </div>
+    <div id="sheets"></div>
+    <div id="onb" class="layer"></div>
+  </div></div></div>
+</div>
+<script src="foods.js"></script>
+<script src="draw.js"></script>
+<script src="gym.js"></script>
+<script src="body.js"></script>
+<script src="ui.js"></script>
+<script src="screens.js"></script>
+<script src="live.js"></script>
+<script src="start.js"></script>
+</body>
+</html>
