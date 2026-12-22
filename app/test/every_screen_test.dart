@@ -42,6 +42,7 @@ void main() {
     'Home': '/home',
     'Workout': '/workout',
     'Meal': '/meal',
+    'Nutrients': '/meal/nutrients',
     for (final v in InsightView.values) 'Analytics ${v.label}': '/analytics?${v.name}',
     'Me': '/me',
     'Every method': '/how',

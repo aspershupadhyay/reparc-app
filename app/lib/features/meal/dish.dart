@@ -63,14 +63,15 @@ List<DishNode> dishNodes(List<DishFood> foods) {
 }
 
 /// One step: foods roll to the middle, push each other apart, and stay on
-/// the plate. [held] goes where the finger is.
-void settleDish(List<DishNode> nodes, [DishNode? held]) {
+/// the plate. [held] goes where the finger is. [pull] is how hard they roll
+/// to the middle, from 1 to 0.
+void settleDish(List<DishNode> nodes, [DishNode? held, double pull = 1]) {
   for (var i = 0; i < nodes.length; i++) {
     final a = nodes[i];
     if (a != held) {
       a
-        ..x -= a.x * 0.012
-        ..y -= a.y * 0.012;
+        ..x -= a.x * 0.012 * pull
+        ..y -= a.y * 0.012 * pull;
     }
     for (var j = i + 1; j < nodes.length; j++) {
       final b = nodes[j];
@@ -96,6 +97,20 @@ void settleDish(List<DishNode> nodes, [DishNode? held]) {
     }
   }
 }
+
+/// How hard foods roll to the middle after [steps] steps. On a full plate
+/// the roll and the push apart never agree, so the foods would creep, and
+/// press into each other, for ever. The roll fades out and they lie still.
+double dishPull(int steps) => (1 - (steps - 120) / 60).clamp(0.0, 1.0);
+
+/// Moves [nodes] to where they come to rest.
+void restDish(List<DishNode> nodes) {
+  for (var i = 0; i < _restSteps; i++) {
+    settleDish(nodes, null, dishPull(i));
+  }
+}
+
+const _restSteps = 300;
 
 void _paintBase(Canvas canvas, Palette p, double fill) {
   const c = Offset(175, 175);
@@ -149,10 +164,14 @@ class DishPicture extends StatelessWidget {
     child: RepaintBoundary(
       child: CustomPaint(
         size: Size.square(size),
-        painter: _StillDish([
-          for (final f in foods)
-            if (!f.planned) f,
-        ], fill, context.pal),
+        painter: _StillDish(
+          [
+            for (final f in foods)
+              if (!f.planned) f,
+          ],
+          fill,
+          context.pal,
+        ),
       ),
     ),
   );
@@ -189,9 +208,7 @@ bool _same(List<DishFood> a, List<DishFood> b) {
 
 List<DishNode> _settled(List<DishFood> foods) {
   final nodes = dishNodes(foods);
-  for (var i = 0; i < 160; i++) {
-    settleDish(nodes);
-  }
+  restDish(nodes);
   return nodes;
 }
 
@@ -226,7 +243,7 @@ class _DishState extends State<Dish> with TickerProviderStateMixin {
   final _repaint = ValueNotifier(0);
   DishNode? _held;
   Offset _grip = Offset.zero;
-  int _idle = 0;
+  int _idle = 0, _steps = 0;
   Duration _last = Duration.zero;
   double _owed = 0;
 
@@ -268,9 +285,7 @@ class _DishState extends State<Dish> with TickerProviderStateMixin {
     }
     _held = null;
     if (still) {
-      for (var i = 0; i < 160; i++) {
-        settleDish(_nodes);
-      }
+      restDish(_nodes);
       _repaint.value++;
     } else {
       _wake();
@@ -281,6 +296,7 @@ class _DishState extends State<Dish> with TickerProviderStateMixin {
 
   void _wake() {
     _idle = 0;
+    _steps = 0;
     if (!_ticker.isActive) {
       _last = Duration.zero;
       _owed = 0;
@@ -301,14 +317,17 @@ class _DishState extends State<Dish> with TickerProviderStateMixin {
     }
     if (steps == 4) _owed = 0;
     if (steps > 0) _repaint.value++;
-    if (_idle >= 4 && _held == null) _ticker.stop();
+    // Two settles a step: past this the foods only tremble.
+    if (_held == null && (_idle >= 4 || _steps * 2 >= _restSteps)) _ticker.stop();
   }
 
   void _step() {
     var e = 0.0;
     final before = [for (final n in _nodes) (n.x, n.y)];
-    settleDish(_nodes, _held);
-    settleDish(_nodes, _held);
+    if (_held == null) _steps++;
+    final pull = dishPull(_steps * 2);
+    settleDish(_nodes, _held, pull);
+    settleDish(_nodes, _held, pull);
     final still = reduceMotion(context);
     for (final (i, n) in _nodes.indexed) {
       e += (n.x - before[i].$1).abs() + (n.y - before[i].$2).abs();
@@ -358,12 +377,17 @@ class _DishState extends State<Dish> with TickerProviderStateMixin {
             builder: (context, box) {
               final size = box.maxWidth;
               return RawGestureDetector(
+                // Each food has its own words and its own tap, below.
+                excludeFromSemantics: true,
                 gestures: {
                   // Only a finger that lands on a food moves it, so the page
                   // still scrolls from everywhere else.
                   _FoodDrag: GestureRecognizerFactoryWithHandlers<_FoodDrag>(
                     () => _FoodDrag((o) => _hit(_at(o, size)) != null),
                     (g) => g
+                      // From where the finger touched, so the food stays
+                      // under it and a fast flick still has hold of it.
+                      ..dragStartBehavior = DragStartBehavior.down
                       ..hits = ((o) => _hit(_at(o, size)) != null)
                       ..onStart = (d) {
                         final at = _at(d.localPosition, size), n = _hit(at);
@@ -404,7 +428,11 @@ class _DishState extends State<Dish> with TickerProviderStateMixin {
                       Center(
                         child: Padding(
                           padding: const EdgeInsets.all(72),
-                          child: Text(widget.empty, textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(color: p.inkSoft)),
+                          child: Text(
+                            widget.empty,
+                            textAlign: TextAlign.center,
+                            style: t.bodyLarge?.copyWith(color: p.inkSoft),
+                          ),
                         ),
                       ),
                   ],

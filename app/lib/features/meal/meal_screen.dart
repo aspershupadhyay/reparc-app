@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/chalk.dart';
 import '../../core/clock.dart';
 import '../../core/dates.dart';
 import '../../core/format.dart';
+import '../../core/icons.dart';
 import '../../core/motion.dart';
 import '../../core/palette.dart';
 import '../../core/theme.dart';
@@ -15,15 +20,20 @@ import '../../data/database.dart';
 import '../../data/meal_repository.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/settings_repository.dart';
 import '../../domain/nutrition.dart';
-import '../../domain/targets.dart';
-import 'meal_entry_sheet.dart';
+import '../../domain/body_trend.dart' show adultAge;
+import '../analytics/insight_data.dart' show todayProvider;
+import 'day_strip.dart';
+import 'dish.dart';
+import 'dish_foods.dart';
+import 'food_choice.dart';
+import 'food_sheet.dart';
 import 'plan_day_sheet.dart';
-import 'meal_style.dart';
 import 'slots_sheet.dart';
 
-/// Meal tab. Follows the first supplied reference: a day strip, a daily
-/// summary, and a timeline of meals with check circles (handbook 3.3).
+/// Meal tab: the week as rings, the day's food on a plate, one number, and
+/// the meals (handbook 3.3).
 class MealScreen extends ConsumerStatefulWidget {
   const MealScreen({super.key, this.initialDay});
   final String? initialDay;
@@ -34,670 +44,542 @@ class MealScreen extends ConsumerStatefulWidget {
 
 class _MealScreenState extends ConsumerState<MealScreen> {
   late DateTime _day = widget.initialDay == null ? dayOf(ref.read(clockProvider)()) : parseDayKey(widget.initialDay!);
+  final _scroll = ScrollController();
+
+  /// What the page shows while a sheet is open, so a new food lands on the
+  /// plate when the person can see it.
+  List<MealEntry>? _held;
+
+  /// The last day that was read, shown until the next one is.
+  List<MealEntry>? _last;
 
   @override
   void didUpdateWidget(MealScreen old) {
     super.didUpdateWidget(old);
     if (widget.initialDay != null && widget.initialDay != old.initialDay) {
       _day = parseDayKey(widget.initialDay!);
+      _held = null;
     }
   }
 
-  Future<void> _pickDate() async {
-    final now = ref.read(clockProvider)();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _day,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(now.year + 2),
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _show(DateTime day) => setState(() => _day = day);
+
+  /// Opens a food sheet, then shows what changed.
+  Future<void> _open(Future<FoodResult?> Function(BuildContext context) sheet) async {
+    final day = _day;
+    setState(() => _held = _last);
+    final done = await sheet(context);
+    if (!mounted) return;
+    if (done?.added ?? false) {
+      if (_scroll.hasClients && !reduceMotion(context)) {
+        unawaited(_scroll.animateTo(0, duration: Motion.push, curve: Motion.glide));
+        await Future<void>.delayed(const Duration(milliseconds: 260));
+      } else if (_scroll.hasClients) {
+        _scroll.jumpTo(0);
+      }
+      if (!mounted) return;
+    }
+    if (day == _day) setState(() => _held = null);
+    if (done?.remove case final e?) await _takeOff(e);
+  }
+
+  void _add([String? slotId]) => _open((c) => showFoodSheet(c, day: dayKey(_day), slotId: slotId));
+
+  Future<void> _takeOff(MealEntry e) async {
+    final repo = ref.read(mealRepoProvider);
+    final gone = await guardedWrite(context, () => repo.deleteEntry(e.id));
+    if (gone == null || !mounted) return;
+    unawaited(HapticFeedback.lightImpact());
+    showMessage(
+      context,
+      '${shortFood(gone)} removed',
+      actionLabel: 'Undo',
+      onAction: () => repo.restoreEntry(gone),
     );
-    if (picked != null) setState(() => _day = dayOf(picked));
+  }
+
+  static String _foods(int n) => '$n food${n == 1 ? '' : 's'}';
+
+  Future<void> _ateAll(List<MealEntry> planned) async {
+    final repo = ref.read(mealRepoProvider), ids = [for (final e in planned) e.id];
+    Future<bool> set(MealStatus s) => repo.together(() async {
+      for (final id in ids) {
+        await repo.setStatus(id, s);
+      }
+      return true;
+    });
+    if (await guardedWrite(context, () => set(MealStatus.eaten)) != true || !mounted) return;
+    unawaited(HapticFeedback.lightImpact());
+    showMessage(
+      context,
+      '${_foods(ids.length)} marked as eaten',
+      actionLabel: 'Undo',
+      onAction: () => set(MealStatus.planned),
+    );
+  }
+
+  Future<void> _clearPlan(List<MealEntry> planned) async {
+    final repo = ref.read(mealRepoProvider);
+    final ok = await guardedWrite(context, () async {
+      await repo.deleteEntries([for (final e in planned) e.id]);
+      return true;
+    });
+    if (ok != true || !mounted) return;
+    showMessage(
+      context,
+      'Plan cleared',
+      actionLabel: 'Undo',
+      onAction: () => repo.together(() async {
+        for (final e in planned) {
+          await repo.restoreEntry(e);
+        }
+      }),
+    );
+  }
+
+  Future<void> _sameAsBefore() async {
+    final repo = ref.read(mealRepoProvider);
+    final ids = await guardedWrite(context, () => repo.copyDayAsPlanned(dayKey(addDays(_day, -1)), dayKey(_day)));
+    if (ids == null || !mounted) return;
+    showMessage(
+      context,
+      '${_foods(ids.length)} added as planned',
+      actionLabel: 'Undo',
+      onAction: () => repo.deleteEntries(ids),
+    );
+  }
+
+  Future<void> _more() async {
+    final today = ref.read(todayProvider);
+    final pick = await showAppSheet<String>(
+      context,
+      (context) => SheetBody(
+        title: 'Meal',
+        children: [
+          LineRow(
+            title: 'Choose a day',
+            value: _day == today ? 'Today' : fmtDayShort(_day),
+            chevron: true,
+            onTap: () => Navigator.pop(context, 'day'),
+          ),
+          LineRow(title: 'Meal times', chevron: true, onTap: () => Navigator.pop(context, 'slots')),
+          LineRow(
+            title: 'Your targets',
+            sub: 'From your age, height, weight, and goal',
+            chevron: true,
+            last: true,
+            onTap: () => Navigator.pop(context, 'targets'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (pick) {
+      case 'day':
+        final d = await showDatePicker(
+          context: context,
+          initialDate: _day,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(today.year + 2),
+        );
+        if (d != null && mounted) _show(dayOf(d));
+      case 'slots':
+        await showSlotsSheet(context);
+      case 'targets':
+        unawaited(context.push('/me/body'));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final key = dayKey(_day);
-    final entries = ref.watch(mealDayProvider(key));
-    final slots = ref.watch(mealSlotsProvider);
-    final settings = ref.watch(currentSettingsProvider);
-    final today = dayOf(ref.watch(clockProvider)());
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xxl),
-          children: [
-            ScreenTitle(
-              'Meals',
-              subtitle: _day == today ? 'Today' : fmtDayLong(_day),
-              // Two buttons, not three: the date picker, and one menu with
-              // labelled items for the rarer settings (HIG toolbars: a More
-              // menu; handbook 3.16, "Found, not changed yet").
-              actions: [
-                RoundButton(icon: LucideIcons.calendar, tooltip: 'Choose a date', onPressed: _pickDate),
-                PopupMenuButton<String>(
-                  tooltip: 'More',
-                  style: IconButton.styleFrom(
-                    backgroundColor: context.pal.surface,
-                    foregroundColor: context.pal.ink,
-                    fixedSize: const Size(52, 52),
-                  ),
-                  icon: const Icon(LucideIcons.ellipsis, size: 22),
-                  onSelected: (v) => v == 'targets' ? context.push('/me/body') : showSlotsSheet(context),
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'targets',
-                      child: _MenuRow(LucideIcons.target, settings.targets.isEmpty ? 'Set targets' : 'Targets'),
-                    ),
-                    const PopupMenuItem(value: 'slots', child: _MenuRow(LucideIcons.clock, 'Meal times')),
-                  ],
-                ),
+    final key = dayKey(_day), today = ref.watch(todayProvider), settings = ref.watch(currentSettingsProvider);
+    final read = ref.watch(mealDayProvider(key));
+    final slots = ref.watch(mealSlotsProvider).value;
+    if (read.value case final now?) _last = now;
+    final entries = _held ?? _last;
+    final strip = DayStrip(day: _day, today: today, onDay: _show);
+    return AppPage(
+      title: 'Meal',
+      controller: _scroll,
+      actions: [HeadButton(icon: LucideIcons.ellipsis, label: 'More', onTap: _more)],
+      children: [
+        const SizedBox(height: 4),
+        strip,
+        const SizedBox(height: 6),
+        // Another week has no word that says which one.
+        if (DayStrip.weekOf(_day, today) != 0)
+          LineRow(
+            title: fmtDate(_day),
+            strong: true,
+            trail: TextButton(onPressed: () => _show(today), child: const Text('Back to today')),
+            last: true,
+          ),
+        if (read.hasError || entries == null || slots == null)
+          SizedBox(
+            height: 350,
+            child: read.hasError ? AsyncBody<List<MealEntry>>(value: read, builder: (_) => const SizedBox()) : null,
+          )
+        else ...[
+          Dish(
+            foods: dishFoods(entries),
+            fill: dayShare(totalsOf(entries.map((e) => e.input)), settings),
+            empty: _day.isBefore(today) ? 'Nothing was logged this day' : 'Your plate is empty',
+            onTap: (f) {
+              final e = entries.where((e) => e.id == f.id).firstOrNull;
+              if (e != null) _open((c) => showPortionSheet(c, entry: e));
+            },
+            onOff: (f) {
+              final e = entries.where((e) => e.id == f.id).firstOrNull;
+              if (e != null) _takeOff(e);
+            },
+          ),
+          const SizedBox(height: 14),
+          _Lead(
+            entries: entries,
+            settings: settings,
+            today: _day == today,
+            onAdd: _add,
+            onTargets: () => context.push('/me/body'),
+          ),
+          const SizedBox(height: 22),
+          _Nutrients(
+            entries: entries,
+            settings: settings,
+            onTap: () => context.push('/meal/nutrients?day=$key'),
+          ),
+          const SizedBox(height: 26),
+          ..._meals(slots, entries, settings),
+          _plan(slots, entries, today),
+        ],
+      ],
+    );
+  }
+
+  /// One line for each meal, also a removed one that still holds food.
+  List<Widget> _meals(List<MealSlot> slots, List<MealEntry> entries, AppSettings settings) {
+    final known = {for (final s in slots) s.id};
+    final gone = entries.any((e) => !known.contains(e.slotId))
+        ? [
+            for (final s in ref.watch(_everySlotProvider).value ?? const <MealSlot>[])
+              if (!known.contains(s.id) && entries.any((e) => e.slotId == s.id)) s,
+          ]
+        : const <MealSlot>[];
+    final all = [...slots, ...gone];
+    return [
+      for (final (i, s) in all.indexed)
+        _MealRow(
+          slot: s,
+          entries: [
+            for (final e in entries)
+              if (e.slotId == s.id) e,
+          ],
+          energy: settings.showEnergy,
+          last: i == all.length - 1,
+          onOpen: () => _open((c) => showMealSheet(c, day: dayKey(_day), slot: s)),
+          onAdd: () => _add(s.id),
+        ),
+    ];
+  }
+
+  Widget _plan(List<MealSlot> slots, List<MealEntry> entries, DateTime today) {
+    final planned = [
+      for (final e in entries)
+        if (e.status == MealStatus.planned) e,
+    ];
+    final List<Widget> buttons;
+    if (planned.isNotEmpty) {
+      buttons = [
+        // Food for a day to come cannot be eaten yet.
+        if (!_day.isAfter(today)) QuietButton(label: 'I ate all of it', expand: true, onTap: () => _ateAll(planned)),
+        QuietButton(label: 'Clear the plan', expand: true, onTap: () => _clearPlan(planned)),
+      ];
+    } else {
+      final open = slots.where((s) => !entries.any((e) => e.slotId == s.id)).isNotEmpty;
+      final before = entries.isEmpty
+          ? (ref.watch(mealDayProvider(dayKey(addDays(_day, -1)))).value ?? const <MealEntry>[])
+          : const <MealEntry>[];
+      buttons = [
+        if (open && !_day.isBefore(today))
+          QuietButton(
+            glyph: AppGlyph.shuffle,
+            label: entries.isEmpty ? 'Plan the day' : 'Plan the rest',
+            expand: true,
+            onTap: () => showPlanDaySheet(context, day: dayKey(_day)),
+          ),
+        if (before.any((e) => e.status == MealStatus.eaten))
+          QuietButton(
+            label: 'Same as ${_day == today ? 'yesterday' : 'day before'}',
+            expand: true,
+            onTap: _sameAsBefore,
+          ),
+      ];
+    }
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: MediaQuery.textScalerOf(context).scale(10) > 12
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(height: 10), b],
               ],
-            ),
-            _DayStrip(selected: _day, today: today, onSelect: (d) => setState(() => _day = d)),
-            const SizedBox(height: Space.l),
-            AsyncBody(
-              value: entries,
-              builder: (list) =>
-                  _Summary(entries: list, showEnergy: settings.showEnergy, targets: settings.targets, day: key),
-            ),
-            _SameAsYesterday(day: key),
-            const SizedBox(height: Space.l),
-            AsyncBody(
-              value: slots,
-              builder: (slotList) => AsyncBody(
-                value: entries,
-                builder: (list) => _Timeline(day: key, slots: slotList, entries: list, showEnergy: settings.showEnergy),
+            )
+          : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, b) in buttons.indexed) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(child: b),
+                  ],
+                ],
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-/// Seven day pills. The ring on each date shows how much of that day's
-/// food is marked as eaten.
-class _DayStrip extends ConsumerWidget {
-  const _DayStrip({required this.selected, required this.today, required this.onSelect});
-  final DateTime selected;
-  final DateTime today;
-  final ValueChanged<DateTime> onSelect;
+/// Every meal, also the removed ones: their food stays in the day.
+final _everySlotProvider = FutureProvider.autoDispose((ref) {
+  ref.watch(mealSlotsProvider);
+  return ref.watch(mealRepoProvider).allSlots();
+});
+
+String _whole(double? v) => fmtNum(v ?? 0, maxDecimals: 0);
+
+/// The day's one number, and the button to add food.
+class _Lead extends StatelessWidget {
+  const _Lead({
+    required this.entries,
+    required this.settings,
+    required this.today,
+    required this.onAdd,
+    required this.onTargets,
+  });
+  final List<MealEntry> entries;
+  final AppSettings settings;
+  final bool today;
+  final VoidCallback onAdd, onTargets;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
+  Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final start = addDays(selected, -3);
-    final range = ref.watch(mealRangeProvider((dayKey(start), dayKey(addDays(start, 6))))).value ?? const <MealEntry>[];
+    final eaten = totalsOf(entries.map((e) => e.input));
+    final by = {for (final x in settings.targets) x.nutrient: x.amount};
+    final kcal = eaten.energyKcal.value, protein = eaten.proteinG.value;
+    final goal = by[Nutrient.energy], proteinGoal = by[Nutrient.protein];
+    // Food without a value is not zero, so a day of it has no number.
+    String of(double? v) => v == null && eaten.entries > 0 ? missingText : _whole(v);
+    final who = settings.profile;
+    // Under 18 the app gives no energy target (handbook 5.5).
+    final young = (who.ageYears ?? adultAge) < adultAge;
+    // What a target still needs. Null when there is one, or none is given.
+    final needs = who.weightKg == null
+        ? 'your weight'
+        : (settings.showEnergy && !who.isComplete && !young ? 'your height and age' : null);
+    final ask = needs == null ? '' : '. Add $needs for a target';
+    final String number, line;
+    if (settings.showEnergy && goal != null) {
+      final left = goal - (kcal ?? 0);
+      number = _whole(left.abs());
+      line = 'kcal ${left < 0 ? 'over' : 'left of'} ${_whole(goal)}';
+    } else if (settings.showEnergy) {
+      number = of(kcal);
+      line = 'kcal ${today ? 'today' : 'eaten'}$ask';
+    } else {
+      number = of(protein);
+      line = proteinGoal == null ? 'g protein$ask' : 'g protein of ${_whole(proteinGoal)}';
+    }
+    Widget words = MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Roll(number, style: t.displayLarge!.tabular),
+          ),
+          const SizedBox(height: 3),
+          Text(line, style: t.bodySmall),
+        ],
+      ),
+    );
+    if (ask.isNotEmpty && line.endsWith(ask)) {
+      words = Pressable(onTap: onTargets, scale: 1, dim: 0.55, label: '$number $line', child: words);
+    }
+    final button = FilledButton.icon(
+      onPressed: onAdd,
+      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: Space.s)),
+      icon: const AppIcon(AppGlyph.plus, size: 20),
+      label: const Text('Add food'),
+    );
+    if (MediaQuery.textScalerOf(context).scale(10) > 13) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [words, const SizedBox(height: 14), button],
+      );
+    }
     return Row(
       children: [
-        for (var i = 0; i < 7; i++)
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                final d = addDays(start, i);
-                final k = dayKey(d);
-                final dayEntries = range.where((e) => e.day == k).toList();
-                final done = dayEntries.where((e) => e.status == MealStatus.eaten).length;
-                final frac = dayEntries.isEmpty ? 0.0 : done / dayEntries.length;
-                final isSel = d == selected;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                  child: Semantics(
-                    selected: isSel,
-                    button: true,
-                    label: '${fmtDayLong(d)}${d == today ? ', today' : ''}. $done of ${dayEntries.length} foods eaten',
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      onTap: () => onSelect(d),
-                      child: AnimatedContainer(
-                        duration: motionOf(context, Motion.standard),
-                        padding: const EdgeInsets.only(top: Space.m, bottom: 4),
-                        decoration: BoxDecoration(
-                          color: isSel ? p.brand : p.surface,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              'MTWTFSS'[d.weekday - 1],
-                              style: t.labelSmall?.copyWith(color: isSel ? p.onBrand : p.inkSoft),
-                            ),
-                            const SizedBox(height: Space.s),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: isSel ? p.surface : p.surfaceAlt,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Ring(
-                                value: frac,
-                                color: isSel ? p.brand : p.tone4,
-                                track: Colors.transparent,
-                                size: 40,
-                                stroke: 3,
-                                semanticLabel: '',
-                                child: Text(
-                                  d.day.toString().padLeft(2, '0'),
-                                  style: t.labelMedium?.tabular.copyWith(color: p.ink),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
+        Expanded(child: words),
+        const SizedBox(width: 12),
+        button,
       ],
     );
   }
 }
 
-/// Today's eating against the user's own targets. Protein, carbs, fibre,
-/// and fat always show; sugar and salt show as limits. Without targets it
-/// shows totals and a way to set targets (handbook 5.5: never by default).
-class _Summary extends StatelessWidget {
-  const _Summary({required this.entries, required this.showEnergy, required this.targets, required this.day});
+/// Protein as a bar and the rest as numbers. All of it opens Nutrients.
+class _Nutrients extends StatelessWidget {
+  const _Nutrients({required this.entries, required this.settings, required this.onTap});
   final List<MealEntry> entries;
-  final bool showEnergy;
-  final List<Target> targets;
-  final String day;
+  final AppSettings settings;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final p = context.pal;
-    final totals = totalsOf(entries.map((e) => e.input));
-    final planned = plannedTotalsOf(entries.map((e) => e.input));
-    final eaten = entries.where((e) => e.status == MealStatus.eaten).length;
-    final byN = {for (final x in targets) x.nutrient: x};
-    final e = totals.energyKcal;
-    final eTarget = byN[Nutrient.energy];
-
-    Widget bar(Nutrient n, Color color) {
-      final v = totals.of(n);
-      final target = byN[n];
-      final frac = target?.progress(v.value);
-      final valueText = v.value == null ? missingText : fmtNum(v.value, maxDecimals: 0);
-      final text = target == null
-          ? '$valueText ${n.unit}'
-          : '$valueText / ${fmtNum(target.amount, maxDecimals: 0)} ${n.unit}';
-      return Semantics(
-        label:
-            '${n.label}: ${v.value == null ? missingLabel : '${fmtNum(v.value)} ${n.unit}'}'
-            '${target == null ? '' : ' of ${fmtNum(target.amount)} target'}'
-            '${v.missing > 0 && v.counted > 0 ? '. ${v.missing} foods have no value' : ''}',
-        excludeSemantics: true,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: Space.m),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(n.label, style: t.labelMedium)),
-                  Text(text, style: t.labelMedium?.tabular),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: frac == null ? 0 : frac.clamp(0.0, 1.0),
-                  minHeight: 8,
-                  color: color,
-                  backgroundColor: color.withValues(alpha: 0.15),
-                ),
-              ),
-              if (v.missing > 0 && v.counted > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text('${v.missing} food${v.missing == 1 ? '' : 's'} without a value', style: t.labelSmall),
-                ),
-            ],
-          ),
-        ),
-      );
+    final t = Theme.of(context).textTheme, p = context.pal;
+    final eaten = totalsOf(entries.map((e) => e.input));
+    final by = {for (final x in settings.targets) x.nutrient: x.amount};
+    final soft = t.bodyLarge!.tabular.copyWith(color: p.inkSoft);
+    String of(Nutrient n) {
+      final v = eaten.of(n).value;
+      return v == null && eaten.entries > 0 ? missingText : _whole(v);
     }
 
-    String limitText(Nutrient n) {
-      final v = totals.of(n).value;
-      final target = byN[n];
-      final unit = n.unit;
-      final value = v == null ? missingText : '${fmtNum(v, maxDecimals: 0)} $unit';
-      return target == null ? value : '$value (under ${fmtNum(target.amount, maxDecimals: 0)} $unit)';
-    }
-
-    // An empty day without targets: one line and the next step, not six
-    // rows of dashes (handbook 3.16; HIG: clear next steps on blank screens).
-    if (entries.isEmpty && targets.isEmpty) {
-      return AppCard(
-        padding: const EdgeInsets.all(Space.l),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final protein = by[Nutrient.protein];
+    // Values that are not known are said, never counted as zero.
+    final lead = settings.showEnergy ? Nutrient.energy : Nutrient.protein;
+    final missing = eaten.of(lead).missing;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final three = [
+      for (final n in const [Nutrient.carbs, Nutrient.fat, Nutrient.fiber])
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Nothing logged', style: t.titleMedium),
-            const SizedBox(height: Space.xs),
-            Text('Tap a meal below to add food.', style: t.bodyMedium?.copyWith(color: p.inkSoft)),
-            const SizedBox(height: Space.m),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: _compact,
-                    onPressed: () => showPlanDaySheet(context, day: day),
-                    icon: const Icon(LucideIcons.listChecks, size: 18),
-                    label: const OneLine('Plan my day'),
-                  ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: of(n), style: t.titleMedium!.tabular),
+                    TextSpan(text: '${by[n] == null ? '' : ' / ${_whole(by[n])}'} ${n.unit}', style: soft),
+                  ],
                 ),
-                const SizedBox(width: Space.s),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: _compact,
-                    onPressed: () => context.push('/me/body'),
-                    icon: const Icon(LucideIcons.target, size: 18),
-                    label: const OneLine('Set targets'),
-                  ),
-                ),
-              ],
+              ),
             ),
+            Text(n.label, style: t.bodySmall),
           ],
         ),
-      );
-    }
-
-    final plannedProtein = planned.proteinG.value;
-    return AppCard(
-      padding: const EdgeInsets.all(Space.l),
+    ];
+    String say(Nutrient n) => '${n.label} ${of(n)}${by[n] == null ? '' : ' of ${_whole(by[n])}'} ${n.unit}';
+    return Pressable(
+      onTap: onTap,
+      scale: 1,
+      dim: 0.55,
+      label: [
+        'All nutrients',
+        for (final n in const [Nutrient.protein, Nutrient.carbs, Nutrient.fat, Nutrient.fiber]) say(n),
+        if (missing > 0) _unknown(missing, lead),
+      ].join('. '),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: showEnergy
-                    ? Metric(
-                        label: eTarget == null ? 'Eaten' : 'Eaten of ${fmtNum(eTarget.amount, maxDecimals: 0)} kcal',
-                        value: fmtNum(e.value, maxDecimals: 0),
-                        unit: e.value == null ? null : 'kcal',
-                        semanticValue: e.value == null ? missingLabel : null,
-                        large: true,
-                        note: e.missing > 0 && e.counted > 0 ? '${e.missing} without kcal' : null,
-                      )
-                    : Metric(label: 'Eaten', value: '$eaten', unit: eaten == 1 ? 'food' : 'foods', large: true),
-              ),
-              Ring(
-                value: showEnergy && eTarget != null
-                    ? (eTarget.progress(e.value) ?? 0)
-                    : (entries.isEmpty ? 0 : eaten / entries.length),
-                color: p.brand,
-                size: 76,
-                stroke: 8,
-                semanticLabel: showEnergy && eTarget != null
-                    ? 'Energy: ${((eTarget.progress(e.value) ?? 0) * 100).round()}% of target'
-                    : '$eaten of ${entries.length} foods eaten',
-                child: Text(
-                  showEnergy && eTarget != null
-                      ? '${((eTarget.progress(e.value) ?? 0) * 100).round()}%'
-                      : '$eaten/${entries.length}',
-                  style: t.titleSmall?.tabular,
-                ),
-              ),
+          // With energy hidden, protein is the big number above.
+          if (settings.showEnergy) ...[
+            // The amount goes under the word when the text is large.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 14,
+              children: [
+                Text('Protein', style: t.titleMedium),
+                Text('${of(Nutrient.protein)}${protein == null ? '' : ' of ${_whole(protein)}'} g', style: soft),
+              ],
+            ),
+            if (protein != null) ...[
+              const SizedBox(height: 8),
+              FillBar(value: (eaten.proteinG.value ?? 0) / protein),
             ],
-          ),
-          const SizedBox(height: Space.l),
-          bar(Nutrient.protein, p.tone1),
-          bar(Nutrient.carbs, p.tone3),
-          bar(Nutrient.fiber, p.tone4),
-          bar(Nutrient.fat, p.tone2),
-          // Label left, value right, like the bars above, so the two
-          // limits line up instead of wrapping into each other.
-          for (final n in [Nutrient.sugar, Nutrient.sodium])
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Row(
-                children: [
-                  Expanded(child: Text(n == Nutrient.sugar ? 'Sugar' : 'Sodium', style: t.bodySmall)),
-                  Text(limitText(n), style: t.bodySmall?.tabular),
+            const SizedBox(height: 16),
+          ],
+          if (large)
+            for (final (i, c) in three.indexed) ...[if (i > 0) const SizedBox(height: 10), c]
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, c) in three.indexed) ...[
+                  if (i > 0) const SizedBox(width: 18),
+                  Expanded(child: c),
                 ],
-              ),
+              ],
             ),
-          if (plannedProtein != null && plannedProtein > 0) ...[
-            const SizedBox(height: Space.s),
-            StatusLine(
-              icon: LucideIcons.clock,
-              text:
-                  'Planned, not eaten yet: ${fmtNum(plannedProtein, maxDecimals: 0)} g protein'
-                  '${planned.energyKcal.value != null && showEnergy ? ', ${fmtNum(planned.energyKcal.value, maxDecimals: 0)} kcal' : ''}.',
-            ),
-          ],
-          if (totals.estimates > 0) ...[
-            const SizedBox(height: Space.s),
-            StatusLine(
-              icon: LucideIcons.info,
-              text: 'Includes ${totals.estimates} estimate${totals.estimates == 1 ? '' : 's'}',
-            ),
-          ],
-          const SizedBox(height: Space.m),
-          // Targets moved to the title row: with large text, "Add food"
-          // covered a Targets button here (launch review, 2026-10-10).
-          OutlinedButton.icon(
-            style: _compact,
-            onPressed: () => showPlanDaySheet(context, day: day),
-            icon: const Icon(LucideIcons.listChecks, size: 18),
-            label: const OneLine('Plan my day'),
-          ),
+          if (missing > 0) ...[const SizedBox(height: 12), Text(_unknown(missing, lead), style: t.bodySmall)],
         ],
       ),
     );
   }
+
+  static String _unknown(int n, Nutrient of) => n == 1
+      ? '1 food has no ${of.label.toLowerCase()} value, so it is not counted'
+      : '$n foods have no ${of.label.toLowerCase()} value, so they are not counted';
 }
 
-/// A menu item with a neutral icon and a label.
-class _MenuRow extends StatelessWidget {
-  const _MenuRow(this.icon, this.label);
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, size: IconSizes.s, color: context.pal.inkSoft),
-      const SizedBox(width: Space.m),
-      Text(label),
-    ],
-  );
-}
-
-class _Timeline extends ConsumerWidget {
-  const _Timeline({required this.day, required this.slots, required this.entries, required this.showEnergy});
-  final String day;
-  final List<MealSlot> slots;
-  final List<MealEntry> entries;
-  final bool showEnergy;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
-    final shownIds = {for (final s in slots) s.id};
-    final orphanIds = entries.map((e) => e.slotId).where((id) => !shownIds.contains(id)).toSet();
-    return FutureBuilder<List<MealSlot>>(
-      future: orphanIds.isEmpty ? Future.value(const []) : ref.read(mealRepoProvider).allSlots(),
-      builder: (context, snap) {
-        final all = [...slots, ...(snap.data ?? const <MealSlot>[]).where((s) => orphanIds.contains(s.id))]
-          ..sort((a, b) => (a.usualMinute ?? 9999).compareTo(b.usualMinute ?? 9999));
-        return AppCard(
-          padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.s),
-          child: Column(
-            children: [
-              for (final (i, slot) in all.indexed) ...[
-                if (i > 0) Divider(indent: 72, color: p.line),
-                _SlotGroup(
-                  day: day,
-                  slot: slot,
-                  entries: entries.where((e) => e.slotId == slot.id).toList(),
-                  showEnergy: showEnergy,
-                  first: i == 0,
-                  last: i == all.length - 1,
-                ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _SlotGroup extends StatelessWidget {
-  const _SlotGroup({
-    required this.day,
+class _MealRow extends StatelessWidget {
+  const _MealRow({
     required this.slot,
     required this.entries,
-    required this.showEnergy,
-    required this.first,
+    required this.energy,
     required this.last,
+    required this.onOpen,
+    required this.onAdd,
   });
-
-  final String day;
   final MealSlot slot;
   final List<MealEntry> entries;
-  final bool showEnergy;
-  final bool first;
-  final bool last;
+  final bool energy, last;
+  final VoidCallback onOpen, onAdd;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    final m = slot.usualMinute;
-    final look = slotLook(p, slot);
-    String? hour, ampm;
-    if (m != null) {
-      final h = m ~/ 60, mm = m % 60;
-      hour = '${h % 12 == 0 ? 12 : h % 12}:${mm.toString().padLeft(2, '0')}';
-      ampm = h < 12 ? 'AM' : 'PM';
+    if (entries.isEmpty) {
+      return LineRow(
+        title: slot.name,
+        sub: 'Nothing yet',
+        strong: true,
+        last: last,
+        trail: AppIcon(AppGlyph.plus, size: 20, color: context.pal.inkSoft),
+        semanticLabel: '${slot.name}. Nothing yet. Add food',
+        onTap: onAdd,
+      );
     }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 56,
-            child: Padding(
-              padding: const EdgeInsets.only(top: Space.m),
-              child: Column(
-                children: [
-                  Text(hour ?? '—', style: t.titleSmall?.tabular),
-                  if (ampm != null) Text(ampm, style: t.labelSmall),
-                ],
-              ),
-            ),
-          ),
-          Container(
-            width: 1.5,
-            color: p.ink.withValues(alpha: 0.75),
-            margin: const EdgeInsets.symmetric(horizontal: Space.s),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: Space.s),
-              child: Column(
-                children: [
-                  for (final e in entries) _EntryPill(entry: e, slot: slot, look: look, showEnergy: showEnergy),
-                  _AddPill(day: day, slot: slot, look: look, compact: entries.isNotEmpty),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EntryPill extends ConsumerWidget {
-  const _EntryPill({required this.entry, required this.slot, required this.look, required this.showEnergy});
-  final MealEntry entry;
-  final MealSlot slot;
-  final SlotLook look;
-  final bool showEnergy;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    final eaten = entry.status == MealStatus.eaten;
-    final n = entry.input.eaten;
-    final sub = [
-      showEnergy && n.energyKcal != null
-          ? '${fmtNum(n.energyKcal, maxDecimals: 0)} kcal'
-          : fmtWithUnit(entry.amount, entry.amountUnit),
-      if (n.proteinG != null) '${fmtNum(n.proteinG, maxDecimals: 0)} g protein',
-    ].join(' · ');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.s),
-      child: Material(
-        color: look.soft,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: () => showMealEntrySheet(context, day: entry.day, existing: entry),
-          onLongPress: () => showMealEntrySheet(context, day: entry.day, existing: entry),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Row(
-              children: [
-                IconBadge(look.icon, color: look.color, size: 44),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(entry.name, style: t.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      Text(
-                        '$sub${entry.isEstimate ? ' · est.' : ''}${eaten ? '' : ' · planned'}',
-                        style: t.bodySmall?.copyWith(color: p.ink.withValues(alpha: 0.7)),
-                        maxLines: 1,
-                      ),
-                    ],
-                  ),
-                ),
-                // Its own node, so screen readers can reach both the row
-                // (opens the editor) and this check.
-                Semantics(
-                  container: true,
-                  label: '${entry.name} eaten',
-                  checked: eaten,
-                  button: true,
-                  excludeSemantics: true,
-                  child: InkResponse(
-                    radius: 26,
-                    onTap: () => guardedWrite(
-                      context,
-                      () =>
-                          ref.read(mealRepoProvider).setStatus(entry.id, eaten ? MealStatus.planned : MealStatus.eaten),
-                    ),
-                    child: SizedBox.square(
-                      dimension: 48,
-                      child: Center(
-                        child: AnimatedContainer(
-                          duration: motionOf(context, Motion.quick),
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: eaten ? look.color : Colors.transparent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: look.color, width: 2),
-                          ),
-                          child: eaten ? Icon(LucideIcons.check, size: 16, color: p.on(look.color)) : null,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AddPill extends StatelessWidget {
-  const _AddPill({required this.day, required this.slot, required this.look, required this.compact});
-  final String day;
-  final MealSlot slot;
-  final SlotLook look;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.s),
-      child: Material(
-        color: Colors.transparent,
-        // A neutral outline: the meal colour stays on the small icon only,
-        // so the empty timeline is not a band of four colours.
-        shape: StadiumBorder(side: BorderSide(color: p.line, width: 1.5)),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: () => showMealEntrySheet(context, day: day, slotId: slot.id),
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 4 : 6),
-            child: Row(
-              children: [
-                compact
-                    ? SizedBox.square(dimension: 36, child: Icon(LucideIcons.plus, size: 18, color: p.inkSoft))
-                    : IconBadge(look.icon, color: look.soft, glyph: look.color, size: 40),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: Text(
-                    compact ? 'Add to ${slot.name.toLowerCase()}' : slot.name,
-                    style: compact ? t.labelMedium?.copyWith(color: p.inkSoft) : t.titleSmall,
-                  ),
-                ),
-                if (!compact)
-                  Padding(
-                    padding: const EdgeInsets.only(right: Space.m),
-                    child: Icon(LucideIcons.plus, color: p.inkSoft),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Side-by-side buttons: less side padding so labels stay on one line.
-final _compact = OutlinedButton.styleFrom(
-  padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.m),
-);
-
-/// "Same as yesterday" (launch review Block 3): on an empty day, one tap
-/// copies the day before as planned foods. Each is ticked when eaten.
-class _SameAsYesterday extends ConsumerWidget {
-  const _SameAsYesterday({required this.day});
-  final String day;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final today = ref.watch(mealDayProvider(day)).value;
-    final before = dayKey(addDays(parseDayKey(day), -1));
-    final previous = ref.watch(mealDayProvider(before)).value;
-    if (today == null || today.isNotEmpty || previous == null || previous.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.m),
-      child: OutlinedButton.icon(
-        onPressed: () async {
-          final repo = ref.read(mealRepoProvider);
-          final ids = await guardedWrite(context, () => repo.copyDayAsPlanned(before, day));
-          if (ids == null || !context.mounted) return;
-          showMessage(
-            context,
-            '${ids.length} food${ids.length == 1 ? '' : 's'} added as planned. Tick each one when you eat it.',
-            actionLabel: 'Undo',
-            onAction: () => repo.deleteEntries(ids),
-          );
-        },
-        icon: const Icon(LucideIcons.copy, size: 18),
-        label: Text('Same as the day before (${previous.length} food${previous.length == 1 ? '' : 's'})'),
-      ),
+    final planned = entries.where((e) => e.status == MealStatus.planned).length;
+    final inputs = entries.map((e) => e.input);
+    // A plan shows what it would add; a started meal shows what was eaten.
+    final sum = planned == entries.length ? plannedTotalsOf(inputs) : totalsOf(inputs);
+    final v = energy ? sum.energyKcal.value : sum.proteinG.value;
+    final value = v == null ? null : '${_whole(v)}${energy ? '' : ' g'}';
+    final sub =
+        foodList(entries) +
+        (planned == 0
+            ? ''
+            : planned == entries.length
+            ? ', planned'
+            : ', $planned planned');
+    return LineRow(
+      title: slot.name,
+      sub: sub,
+      value: value,
+      strong: true,
+      last: last,
+      semanticLabel: [slot.name, sub, if (value != null) '$value${energy ? ' kcal' : ' protein'}'].join('. '),
+      onTap: onOpen,
     );
   }
 }

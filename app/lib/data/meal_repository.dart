@@ -103,6 +103,10 @@ class MealRepository {
 
   DateTime get _now => clock().toUtc();
 
+  /// Runs several changes as one: all of them are saved or none, and the
+  /// screens that show them update once.
+  Future<T> together<T>(Future<T> Function() changes) => db.transaction(changes);
+
   // ------------------------------------------------------------------ Slots
 
   Stream<List<MealSlot>> watchSlots() =>

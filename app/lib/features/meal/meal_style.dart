@@ -1,16 +1,4 @@
-import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-
-import '../../core/palette.dart';
 import '../../data/database.dart';
-
-/// Icon and colours for a meal slot.
-class SlotLook {
-  const SlotLook(this.icon, this.color, this.soft);
-  final IconData icon;
-  final Color color;
-  final Color soft;
-}
 
 /// Kind of a slot. Uses the stored kind, or guesses from the name for
 /// slots the user created.
@@ -24,12 +12,3 @@ String slotKind(MealSlot s) {
   if (n.contains('drink') || n.contains('shake') || n.contains('coffee') || n.contains('tea')) return 'drink';
   return 'other';
 }
-
-SlotLook slotLook(Palette p, MealSlot s) => switch (slotKind(s)) {
-  'breakfast' => SlotLook(LucideIcons.coffee, p.tone2, p.toneSoft),
-  'lunch' => SlotLook(LucideIcons.soup, p.tone4, p.toneSoft),
-  'snack' => SlotLook(LucideIcons.apple, p.tone3, p.toneSoft),
-  'dinner' => SlotLook(LucideIcons.utensilsCrossed, p.tone1, p.toneSoft),
-  'drink' => SlotLook(LucideIcons.cupSoda, p.brand, p.brandSoft),
-  _ => SlotLook(LucideIcons.utensils, p.brand, p.brandSoft),
-};

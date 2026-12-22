@@ -1436,6 +1436,8 @@ class _FindFieldState extends State<FindField> {
                 onChanged: widget.onChanged,
                 onSubmitted: widget.onSubmitted,
                 decoration: InputDecoration(
+                  // The whole height takes the tap.
+                  constraints: const BoxConstraints(minHeight: 48),
                   hintText: widget.hint,
                   hintStyle: t.bodyLarge?.copyWith(color: p.inkSoft),
                   filled: false,
